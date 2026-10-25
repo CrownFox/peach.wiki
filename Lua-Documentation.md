@@ -1,0 +1,521 @@
+# Lua reference
+
+Scripts in Peach are Lua. This is the set of names a script can use while the game is playing, both in the editor and in an exported game.
+
+A script error is written to the game console. The game keeps running.
+
+## Where the code lives
+
+A menu or a component can point at a script asset, and it can also keep its own script. The asset runs first. The menu or component script runs second, so a function with the same name replaces the one from the asset. Either one can be used on its own.
+
+Hooks have to be global functions. This runs:
+
+```lua
+function onLoad()
+end
+```
+
+This does not, because the name stays local to the file:
+
+```lua
+local function onLoad()
+end
+```
+
+## When a script runs
+
+`onLoad` runs when `game.openMenu` opens a menu, including the entry menu when play starts, and when `game.openModal` opens a menu over the current one. The menu is filled from its saved values first, then `onLoad` runs. During `onLoad`, `self` is that menu.
+
+A composite has `onLoad` on its asset, from its script asset and then its local script. The slot placed on a menu does not have a separate `onLoad`. Each copy runs its own `onLoad` after the pieces inside it exist, and before the menu's `onLoad`. The innermost composite runs first, then the composite that contains it. During a composite's `onLoad`, `self` is that copy. `self.bar` is the child whose script id is `bar`. From the menu, that same child is `game.currentMenu.foo.bar` when the slot's script id is `foo`. A composite child keeps going, so `game.currentMenu.foo.bar.baz` is the piece inside `bar`. A child script id wins over a property of the same name. A disabled composite leaves its pieces unclickable.
+
+Back and Forward return a menu as the player left it. They do not run `onLoad`.
+
+`onInteract` runs when the player clicks a button or an image, if that component defines the function. During `onInteract`, `self` is the component that was clicked. A button with `enabled` set to `false` does not run it. A hidden component does not run it. A component with no `onInteract` does nothing.
+
+`onChange` runs when the player edits an input: a text field, text area, toggle, toggle group, slider, dropdown, or a text field or dropdown on a page. It does not run when a script sets the value. During `onChange`, `self` is the component the player edited.
+
+A change made by a script lasts for that visit to the menu. Leaving with `game.openMenu` and coming back starts a fresh visit. Back and Forward restore the visit, including those changes. An edit in the inspector writes the saved value and clears the visit's change for that one property.
+
+`game.state` is the place for values that should last across menus. It stays for the whole play session. Restart, beside Back and Forward, starts a new session from the entry menu. That session has an empty `game.state`, and the entry menu's `onLoad` runs again.
+
+## Paths
+
+A path is text, counted from the project folder. It does not include the file suffix.
+
+`rooms/Main Menu.menu.json` is the path `"rooms/Main Menu"`.
+
+`Collections/Items.collection.json` is `"Collections/Items"`.
+
+`Books/Journal.book.json` is `"Books/Journal"`.
+
+`ui/Badge.composite.json` is `"ui/Badge"`.
+
+The same kind of path is used for images, buttons, panels, and books. A path that does not match an asset of the right kind is an error, and the current value stays as it was.
+
+Setting a path property to `nil` shows the saved asset again.
+
+## Names in every script
+
+| Name | What it is |
+| --- | --- |
+| `game` | The game. Menus, modals, saved data, collections, and books are reached from here. |
+| `self` | The menu during its `onLoad`. The composite copy during its `onLoad`. The component during `onInteract` and `onChange`. The page viewer inside a page's `visible` and `value` scripts. |
+| `print(...)` | Writes to the game console. |
+
+`print` prints strings. Anything else is printed as `?`. To see a boolean, write it into a label, or test it with `if`.
+
+## game
+
+```lua
+game.currentMenu
+game.currentModal
+game.state
+game.openMenu("rooms/Town")
+game.openModal("rooms/Confirm")
+game.closeModal(game.currentModal)
+game.loadCollection("Collections/Items")
+game.loadBook("Books/Journal")
+game.loadPage(game.currentMenu.reader, story)
+game.registerKey(BTN_SPACE, "down", onJump)
+game.saveSlot(1, "characters/Hero")
+game.loadSlot(1)
+game.slotInfo(1)
+game.customSaveSlot(1, data, info)
+game.customLoadSlot(1)
+game.customSlotInfo(1)
+game.importSaves()
+game.exportSaves()
+game.importCustomSaves()
+game.exportCustomSaves()
+```
+
+`game.currentMenu` is the menu in back. A modal does not replace it. A component with a script id is a field of the menu:
+
+```lua
+game.currentMenu.play.text = "Move Forward"
+```
+
+The script id is the name you typed for that component. It has to be a Lua name. Two components on the same menu, or on the same composite, cannot share one.
+
+A composite is reached by the script id of its slot. Its children are fields of that slot:
+
+```lua
+game.currentMenu.foo.bar.text = "Ready"
+self.bar.enabled = false
+```
+
+`self.bar` is available inside the composite's `onLoad`, where `self` is that copy. `game.currentMenu.foo.bar` is the same child from the menu when the slot is `foo`. If `bar` is also a composite, `game.currentMenu.foo.bar.baz` continues. Two copies of one composite keep separate values. A child named `enabled` or `visible` is that child, and the composite's own field is still `self.enabled` or `self.visible` when no child uses that name.
+
+A function written on the composite belongs to that copy. The menu calls it through the slot, and inside the function `self` is the copy:
+
+```lua
+function paint()
+  self.bar.text = "Ready"
+end
+```
+
+```lua
+game.currentMenu.foo.paint()
+```
+
+A script on a piece inside the composite can call `paint()` as a global. A child script id wins over a function of the same name.
+
+`game.state` starts as an empty table. A script can create tables there and keep them for the rest of the session:
+
+```lua
+game.state.gamedata = game.state.gamedata or {}
+game.state.gamedata.gold = 12
+```
+
+`game.saveSlot(index, image)` stores the play session in that slot. The index starts at 1. There is no fixed number of slots. The save includes `game.state`, the current menu, and the menus behind it on Back. It leaves out menus still waiting on Forward, and it leaves out any open modal. After a load, Forward does nothing. The image is optional. It is an image asset path, such as `"characters/Hero"`, and it is the slot's icon.
+
+`game.loadSlot(index)` brings that session back and closes any modal. The current menu runs `onLoad` again, so it can register its keys. Menus further back keep the component changes from the save, and their `onLoad` does not run, so their keys are not registered again. An empty slot is an error and the game stays as it is.
+
+`game.slotInfo(index)` returns a table with `image` and `time`, or `nil` when the slot is empty. `image` is the path passed to `saveSlot`, or `nil` when none was stored. `time` is the moment the slot was saved, as text such as `"2026-10-25T08:00:00.000Z"`.
+
+```lua
+function onInteract()
+  game.saveSlot(1, "characters/Hero")
+end
+```
+
+```lua
+local info = game.slotInfo(1)
+if info then
+  game.loadSlot(1)
+end
+```
+
+`game.customSaveSlot(index, values, details)` stores two tables the script chooses. The slots are separate from `saveSlot`. `game.customLoadSlot(index)` returns the values table, and the script decides what to do with it. `game.customSlotInfo(index)` returns the details table, or `nil` when that slot is empty. An empty `customLoadSlot` is an error and changes nothing.
+
+```lua
+game.customSaveSlot(1, { gold = game.state.gold }, { label = "Morning" })
+local data = game.customLoadSlot(1)
+local info = game.customSlotInfo(1)
+```
+
+`game.importSaves()` and `game.exportSaves()` read and write a file that holds every `saveSlot` slot. `game.importCustomSaves()` and `game.exportCustomSaves()` do the same for custom slots. Each call opens a file picker and returns immediately. Export writes the file the player chooses. Import replaces every slot of that kind when the player chooses a file. Cancel leaves the slots as they are. A file from the other kind of save is an error and does not replace anything.
+
+A save keeps `nil`, booleans, numbers, strings, and tables. A list has to use indexes 1, 2, 3, and so on with nothing skipped. A function is left out. A menu, a component, and a collection entry are left out. A table that refers to itself is an error, and that slot is not written.
+
+A collection is stored as its path plus the changes from `:save()`. Loading the slot loads that collection again and applies the changes. A book is stored by its path and loaded again as a new snapshot. A page is stored by its book and its chapter/page path. A collection, book, and page each have a read-only `type` and `path`. `type` is `"collection"`, `"book"`, or `"page"`. `path` is the asset path, and a page's path is the chapter and page, such as `"Chapter/Page"`.
+
+`game.openMenu(path)` opens that menu and runs its `onLoad`. Opening the menu that is already open starts that visit over: the changes from the visit are cleared, and `onLoad` runs again. A missing menu is an error and the current menu stays. Opening a menu also closes any modal.
+
+`game.openModal(path)` opens any menu over the current one and runs that menu's `onLoad`. The menu behind stays put and does not run `onLoad` again. A modal can open another modal. `game.currentModal` is the one on top, or `nil` when no modal is open. Opening the modal that is already on top starts that visit over and runs `onLoad` again. A missing menu is an error and the screen stays as it is.
+
+`game.closeModal(game.currentModal)` closes the top modal. If you kept an earlier modal in a variable, `game.closeModal` on that one also closes every modal above it. The menu that remains does not run `onLoad`. Clicks on the dimmed area around a modal do nothing. Opening or closing a modal does not add a Back or Forward step. Leaving the menu, with `game.openMenu`, Back, or Forward, drops its modals, and coming back does not open them again.
+
+```lua
+function onInteract()
+  game.openModal("rooms/Confirm")
+end
+```
+
+```lua
+function onInteract()
+  game.closeModal(game.currentModal)
+end
+```
+
+During a modal's `onLoad`, `self` and `game.currentModal` are that modal. Its components are `game.currentModal.ok`, not `game.currentMenu.ok`. The menu behind is still `game.currentMenu`.
+
+`game.registerKey(keycode, event, function)` listens for one key while this menu is the one on screen. `event` is `"down"` or `"up"`. Down runs once when the key is pressed. Holding the key does not run it again. Up runs when the key is released. The function is called with no arguments.
+
+`BTN_A`, `BTN_SPACE`, `BTN_LEFT`, and the rest are the physical keys. `BTN_A` is the A key even when Shift is held. Each name's value is that key's code, such as `"KeyA"` or `"Space"`. `registerKey` accepts the name or the code string.
+
+A new menu starts with no keys. Opening the same menu again clears them, and `onLoad` registers them again. Back and Forward bring back the keys from that visit. They do not run `onLoad`. A modal has its own keys. While it is open, only those keys run. The menu behind keeps its keys, and they run again when the modal closes.
+
+Keys do nothing while a text field, text area, dropdown, or other input is focused. Registering the same key and event again replaces the function. `nil` removes that one binding.
+
+```lua
+function onLoad()
+  game.registerKey(BTN_SPACE, "down", function()
+    game.currentMenu.play.text = "Go"
+  end)
+end
+```
+
+## Components
+
+Fields are set with a dot. Calls use a colon. A script can set text, numbers, `true`, `false`, `nil`, and lists of text. Setting a field the component does not have is an error, and the value stays as it was.
+
+`self:click()` on a button or image runs that component's `onInteract`.
+
+Every component has `color`, such as `"#ff8800"`. `"#ffffff"` leaves the component unchanged. Any other color tints everything that component draws, including its text, image, and panel. A composite's color tints the pieces inside it. A piece can set its own color as well, and the two colors combine.
+
+```lua
+self.color = "#66ccff"
+```
+
+Every component has `visible`. It starts `true`. `false` hides that component and ignores clicks on it. A hidden composite hides the pieces inside it. `nil` restores the value chosen in the property editor.
+
+```lua
+self.visible = false
+```
+
+### Button
+
+| Field | Value |
+| --- | --- |
+| `text` | The label. |
+| `enabled` | `true` or `false`. `false` shows the disabled image and ignores clicks. |
+| `button` | A button path, such as `"ui/Continue"`. |
+| `defaultImage` | An image path. |
+| `pressedImage` | An image path. |
+| `disabledImage` | An image path. |
+
+```lua
+self.text = "Continue"
+self.enabled = false
+self:click()
+```
+
+### Image
+
+| Field | Value |
+| --- | --- |
+| `image` | An image path, such as `"characters/Hero"`. |
+
+```lua
+self.image = "characters/Hero"
+self:click()
+```
+
+### Panel
+
+| Field | Value |
+| --- | --- |
+| `panel` | A panel path, such as `"ui/Frame"`. |
+
+A panel does not take clicks and has no hook of its own.
+
+### Label
+
+| Field | Value |
+| --- | --- |
+| `text` | The label. |
+| `panel` | A panel path. |
+
+The player cannot edit a label.
+
+### Meter
+
+| Field | Value |
+| --- | --- |
+| `value` | A number, kept between `min` and `max`. |
+| `min` | The lowest number. |
+| `max` | The highest number. |
+| `panel` | A panel path. |
+
+The player cannot drag a meter. Setting `value` clamps it to the range.
+
+### Text and text area
+
+| Field | Value |
+| --- | --- |
+| `value` | The text. |
+| `panel` | A panel path. |
+
+`onChange` runs when the player edits the text.
+
+### Toggle
+
+| Field | Value |
+| --- | --- |
+| `value` | `true` or `false`. |
+| `text` | The label. |
+| `panel` | A panel path. |
+
+`onChange` runs when the player switches it.
+
+### Toggle group
+
+| Field | Value |
+| --- | --- |
+| `value` | In One mode, the id of the selected option, or `nil`. In Any mode, a list of option ids. |
+| `panel` | A panel path. |
+
+The id is the identity of that option, not the label the player reads. `onChange` runs when the player changes the selection.
+
+```lua
+self.value = { "opt-a", "opt-b" }
+```
+
+One mode takes a single id. Any mode takes a list. An id that is not in the group is an error.
+
+### Slider
+
+| Field | Value |
+| --- | --- |
+| `value` | A number, kept between `min` and `max`, and stepped by the slider's step. |
+| `min` | The lowest number. |
+| `max` | The highest number. |
+| `panel` | A panel path. |
+
+`onChange` runs when the player moves the slider. A script can set `value`, `min`, and `max`. The step stays as it was saved.
+
+### Dropdown
+
+| Field | Value |
+| --- | --- |
+| `value` | The id of the selected option, or `nil` when nothing is selected. |
+| `panel` | A panel path. |
+
+The id is the identity of that option, not the label. An id that is not in the list is an error. `onChange` runs when the player picks an option.
+
+### Page viewer
+
+| Field or call | What it does |
+| --- | --- |
+| `book` | A book path. Setting it clears the page's inputs. |
+| `page` | A chapter and page, written `"Chapter/Page"`. Setting it clears the inputs. |
+| `panel` | A panel path. |
+| `viewer:loadPage(book, "Chapter/Page")` | Shows that page. A missing page is an error and the viewer stays on the page it already had. |
+| `viewer:get("Field")` | The page data for the loaded page. An asset field is that asset's path. A Book+Page field has `book` and `page`. |
+| `viewer:getInput("key")` | The text in a field or dropdown on the page. |
+| `progressive` | `true` streams the page in. `false` shows it all at once. |
+| `scrollable` | `true` lets the page scroll. `false` hides whatever does not fit. It starts on. |
+| `rate` | Characters per second while the page is streaming. |
+| `finished` | `true` when the page has finished streaming. It cannot be set. |
+| `viewer:start()` | Turns streaming on and begins again from the first character. |
+| `viewer:stop()` | Pauses where it is. |
+| `viewer:resume()` | Continues after `stop()`. A finished page stays finished. |
+| `viewer:finish()` | Shows the rest of the page immediately. |
+
+`onChange` runs when the player edits a text field or dropdown on the page. It does not run for `loadPage`.
+
+A page viewer can stream its text. Progressive text is off until the viewer turns it on. While it is on, showing a page starts from the first character and reveals the rest at `rate` characters per second. An image, text field, or dropdown appears when the stream reaches it. `finished` is `true` once every character is visible, and also when progressive text is off. `start()` begins again from the first character. `stop()` pauses. `resume()` continues from the pause. `finish()` shows whatever is left. A click does not skip ahead. The menu editor shows the whole page. The game view and an exported game stream it.
+
+```lua
+function onLoad()
+  game.currentMenu.reader.progressive = true
+  game.currentMenu.reader.rate = 30
+end
+```
+
+```lua
+function onInteract()
+  if game.currentMenu.reader.finished then
+    game.openMenu("rooms/Next")
+  else
+    game.currentMenu.reader:finish()
+  end
+end
+```
+
+`loadPage` takes a book that came from `game.loadBook`, and a path with one slash. The chapter name and the page name have to match exactly. After `loadPage`, `book` is that book's path and `page` is the path you passed. The inputs go back to their defaults.
+
+```lua
+local journal = game.loadBook("Books/Journal")
+game.currentMenu.reader:loadPage(journal, "Chapter 1/Page 1")
+local choice = game.currentMenu.reader:getInput("choice")
+```
+
+`get` with no page says `No page is loaded.` An unknown field says `No field "..."`. An unknown input says `No input "..."`.
+
+A page can have its own script. Showing the page runs `onLoad(parent)`. `parent` is the page viewer, so the script can read the page and leave functions on the viewer for the menu to call later:
+
+```lua
+function onLoad(parent)
+  function parent:submit()
+    game.state.choice = parent:getInput("choice")
+  end
+end
+```
+
+```lua
+game.currentMenu.reader:loadPage(journal, "Chapter 1/Page 1")
+game.currentMenu.reader:submit()
+```
+
+`book`, `page`, `panel`, `loadPage`, `get`, and `getInput` stay the viewer's own fields. `page` is still the `"Chapter/Page"` path. Any other name can hold a function. Setting a new name to anything except a function is an error.
+
+Showing a page clears the functions the previous page left on that viewer, then runs the new page's `onLoad`. That happens when the menu is prepared, before the menu's own `onLoad`, for the page already on the viewer. It also happens at the end of `loadPage`, when a script sets `book` or `page`, and when the player goes Back or Forward. Back and Forward do not run the menu's `onLoad` again.
+
+A page may call `parent:loadPage` on itself or on another page. The new page's `onLoad` finishes before the first one continues, so a redirect belongs at the end of `onLoad`. An error in `onLoad` is logged as `Page Name onLoad` and the page stays loaded. An error inside a function the page attached reaches the menu script that called it.
+
+An empty page script does nothing. A script that does not define `onLoad` is logged. `local function onLoad` does not count. The menu preview does not run page scripts.
+
+A text field starts as `""`. A dropdown starts as its first option, or `""` when it has none. The dropdown's value is the option text, which is different from a menu dropdown's option id.
+
+## Collections
+
+`game.loadCollection(path)` reads the collection and returns a working copy for this play session. Loading it again, including after a play reset, sees the saved file, not the earlier copy. Keep the copy on `game.state` if later menus should see the same changes.
+
+```lua
+game.state.items = game.loadCollection("Collections/Items")
+```
+
+The copy is changed only through the colon calls below. `items.extra = 1` is an error. `items.type` is `"collection"` and `items.path` is the path passed to `loadCollection`. Both are read-only.
+
+Fields are text or `true`/`false`. The field name in the script is the name from the template. One field is the master key. A missing text value reads as `""`. A missing boolean reads as `false`. The text `"false"` stays text, so a boolean field can be used in `if`.
+
+| Call | What it does |
+| --- | --- |
+| `items:get(masterKey)` | The entry, or `nil` when the key is missing or the wrong type. |
+| `items:find(fieldName, value)` | A list of entries whose field matches exactly. The list is empty when nothing matches. An unknown field is an error. |
+| `entry:get(fieldName)` | That field's text or boolean. |
+| `entry:set(fieldName, value)` | Writes one field. |
+| `items:set(masterKey, fieldName, value)` | The same write, looked up by master key. |
+| `items:add(masterKey)` | Adds an entry and returns it. Every other field starts at `""` or `false`. |
+| `items:remove(masterKey)` | Removes the entry. |
+| `entry:remove()` | Removes that entry. |
+| `items:save()` | A string of the changes. Nothing is written to disk. |
+| `items:load(saved)` | Replaces the changes on this copy with that string. |
+
+The master key cannot be changed. To give an entry a new key, copy the fields, remove the old entry, and add a new one.
+
+`add` requires a master key. A blank text key is an error. A key that is already in use is an error. After an authored entry is removed, `add` may use that key again. The save then lists the authored entry as removed and the new entry as added.
+
+An authored entry stays in the collection file and is marked removed. An entry the script added is dropped from the copy. `get` and `find` skip removed entries. A removed entry then says `That entry has been removed.` A missing key on `set` or `remove` says `No entry for that master key.`
+
+`save` keeps every `set`, including a value that was set back to the authored value. Loading that string overwrites a later change. Boolean values stay booleans, so `false` is not the text `"false"`.
+
+```lua
+local sword = game.state.items:get("Iron Sword")
+sword:set("Rare", false)
+local saved = game.state.items:save()
+game.state.items:load(saved)
+```
+
+A save that is not valid JSON, or is not a collection save, is an error and the working copy stays as it was.
+
+`find` compares with `==`. A boolean `false` matches only a boolean `false`. The list is numbered from 1:
+
+```lua
+local rares = game.state.items:find("Rare", true)
+local first = rares[1]
+```
+
+## Books
+
+`game.loadBook(path)` reads the book and returns a snapshot for this play session. The next load, including a play reset, sees the saved file. A book cannot be changed from a script. `journal.type` is `"book"` and `journal.path` is the path passed to `loadBook`. A page from `openPage` has `type` `"page"` and `path` such as `"Chapter 1/Page 1"`. Those fields are read-only. Player progress belongs in `game.state` or in a collection.
+
+```lua
+local journal = game.loadBook("Books/Journal")
+local page = journal:openPage("Chapter 1/Page 1")
+if page:get("Rare") == false then
+  game.currentMenu.play.text = "A common page"
+end
+```
+
+`openPage` returns the page so a script can read its page data. It does not show the page. Showing it is `loadPage` on a page viewer, or `game.loadPage(viewer, bookPage)` when the page data already holds both.
+
+`game.loadPage(viewer, bookPage)` loads that book and shows that page on a page viewer. `viewer` is the page viewer, such as `game.currentMenu.reader`. `bookPage` comes from a Book+Page field. A missing book or page is an error and the viewer stays on the page it already had. The page's inputs go back to their defaults, and the page's `onLoad` runs.
+
+The path is `"Chapter name/Page name"`, with one slash. Names match exactly, including capitals. A missing page says `No page at "..."`.
+
+`page:get("Field")` returns that field's text, true/false, asset path, or book and page. A page that does not set the field returns its default. A text default starts as `""` and a true/false default starts as `false`. A menu, button, image, script, panel, collection, book, or composite field is the path of the chosen asset, such as `"characters/Hero"`. Nothing chosen is `""`. A Book+Page field is a value with `book` and `page` when both are chosen. Otherwise it is `""`. An unknown field says `No field "..."`.
+
+```lua
+self.image = page:get("characterImage")
+local story = page:get("Story")
+game.loadPage(game.currentMenu.reader, story)
+```
+
+Page data is authored. A script reads it. It does not write it.
+
+## Scripts inside a page
+
+A condition and an evaluate each have their own script. They see `game`, and `self` is the page viewer, so they can call `self:get`, `self:getInput`, and `self:loadPage`.
+
+A condition uses `visible`. The block is shown only when `visible` returns `true`. Anything else hides it, including `false` and a missing function.
+
+```lua
+function visible()
+  return game.state.quest == "started"
+end
+```
+
+An evaluate uses `value`. The insert is replaced by the text it returns. A number becomes its digits. `true` becomes `"true"` and `false` becomes `"false"`.
+
+```lua
+function value()
+  return self:getInput("name")
+end
+```
+
+Both run when the page is shown, and again when the player edits an input on that page. A script error is written to the console. On an error, the condition hides and the evaluate is empty. The menu preview shows the inserts and does not run these scripts.
+
+## The console
+
+`print("hello")` writes `hello`. Several arguments are separated by tabs.
+
+Errors from the script, and errors from calls such as a missing menu or a bad field name, are written there too. The message names the menu or component and the hook, for example `Town onLoad`.
+
+## Lua that comes with the game
+
+The usual Lua names are available: `type`, `tostring`, `tonumber`, `pairs`, `ipairs`, `pcall`, `error`, `select`, `next`, `assert`, and `xpcall`.
+
+`string`, `math`, `table`, and `utf8` are the standard libraries.
+
+`math` includes `abs`, `ceil`, `floor`, `huge`, `max`, `min`, `pi`, `random`, `randomseed`, and `sqrt`.
+
+`string` includes `byte`, `char`, `find`, `format`, `gmatch`, `gsub`, `len`, `lower`, `match`, `rep`, `reverse`, `sub`, and `upper`.
+
+`table` includes `concat`, `insert`, `remove`, `sort`, and `unpack`.
+
+`utf8` includes `char`, `codepoint`, `codes`, `len`, and `offset`.
+
+There is no `io`, `os`, `debug`, `package`, or `coroutine`. `dofile`, `loadfile`, `load`, and `require` are not available. A script cannot read the disk. Saving for the player, beyond the collection string from `:save()`, is not part of this set yet.
