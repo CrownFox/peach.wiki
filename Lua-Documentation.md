@@ -42,11 +42,11 @@ A script asset and a local script can both declare properties. The same name use
 
 `onLoad` runs when `game.openMenu` opens a menu, including the entry menu when play starts, and when `game.openModal` opens a menu over the current one. The menu is filled from its saved values first, then `onLoad` runs. During `onLoad`, `self` is that menu.
 
-A composite has `onLoad` and `onUpdate` on its asset, from its script asset and then its local script. The slot placed on a menu does not have its own copies of those functions. Each copy runs its own `onLoad` after the pieces inside it exist, and before the menu's `onLoad`. The innermost composite runs first, then the composite that contains it. During a composite's `onLoad` and `onUpdate`, `self` is that copy. `self.bar` is the child whose script id is `bar`. From the menu, that same child is `game.currentMenu.foo.bar` when the slot's script id is `foo`. A composite child keeps going, so `game.currentMenu.foo.bar.baz` is the piece inside `bar`. A child script id wins over a property of the same name. A disabled composite leaves its pieces unclickable.
+A composite has `onLoad`, `onShow`, and `onUpdate` on its asset, from its script asset and then its local script. The slot placed on a menu does not have its own copies of those functions. Each copy runs its own `onLoad` after the pieces inside it exist, and before the menu's `onLoad`. `onShow` runs after that `onLoad`, still before the menu's `onLoad`. The innermost composite runs first, then the composite that contains it. A hidden copy on a menu still runs both. A composite inside a scene runs `onShow` when that scene is shown, including on a later menu when the scene is persistent and its `onLoad` does not run again. Back and Forward do not run them again. During a composite's `onLoad`, `onShow`, and `onUpdate`, `self` is that copy. `self.bar` is the child whose script id is `bar`. From the menu, that same child is `game.currentMenu.foo.bar` when the slot's script id is `foo`. A composite child keeps going, so `game.currentMenu.foo.bar.baz` is the piece inside `bar`. A child script id wins over a property of the same name. A disabled composite leaves its pieces unclickable.
 
 `originX` and `originY` are a point on the composite's own canvas, in its pixels. A placed copy's `x` and `y` are where that point sits on the parent. `0, 0` is the top-left, so existing composites stay where they were. A hidden composite still runs `onUpdate`. `onUpdate(dt)` runs once for each copy while its menu is on screen, after the pieces inside it and before the menu's `onUpdate`. `dt` is the seconds since the previous frame, and a long pause counts as a tenth of a second. A modal pauses those copies with the menu. A composite inside a scene runs while that scene is on screen, before the scene's `onUpdate`. An error is written once, as `Composite Name onUpdate: ...`, and that copy's `onUpdate` stops until the menu opens again.
 
-Back and Forward return a menu as the player left it. They do not run `onLoad`.
+Back and Forward return a menu as the player left it. They do not run `onLoad` or `onShow`.
 
 `onInteract` runs when the player clicks a button or an image, if that component defines the function. During `onInteract`, `self` is the component that was clicked. A button with `enabled` set to `false` does not run it. A hidden component does not run it. A component with no `onInteract` does nothing.
 
@@ -77,7 +77,7 @@ Setting a path property to `nil` shows the saved asset again.
 | Name | What it is |
 | --- | --- |
 | `game` | The game. Menus, modals, saved data, collections, and books are reached from here. |
-| `self` | The menu during its `onLoad` and `onUpdate`. The scene during its `onLoad` and `onUpdate`. The composite copy during its `onLoad` and `onUpdate`. The component during `onInteract` and `onChange`. The page viewer inside a page's `visible` and `value` scripts. |
+| `self` | The menu during its `onLoad` and `onUpdate`. The scene during its `onLoad`, `onShow`, and `onUpdate`. The composite copy during its `onLoad`, `onShow`, and `onUpdate`. The component during `onInteract` and `onChange`. The page viewer inside a page's `visible` and `value` scripts. |
 | `print(...)` | Writes to the game console. |
 
 `print` prints strings. Anything else is printed as `?`. To see a boolean, write it into a label, or test it with `if`.
@@ -202,7 +202,7 @@ During a modal's `onLoad`, `self` and `game.currentModal` are that modal. Its co
 
 `BTN_A`, `BTN_SPACE`, `BTN_LEFT`, and the rest are the physical keys. `BTN_A` is the A key even when Shift is held. Each name's value is that key's code, such as `"KeyA"` or `"Space"`. `registerKey` accepts the name or the code string.
 
-A new menu starts with no keys. Opening the same menu again clears them, and `onLoad` registers them again. Back and Forward bring back the keys from that visit. They do not run `onLoad`. A modal has its own keys. While it is open, only those keys run. The menu behind keeps its keys, and they run again when the modal closes.
+A new menu starts with no keys. Opening the same menu again clears them, and `onLoad` registers them again. Back and Forward bring back the keys from that visit. They do not run `onLoad`. A scene or composite registers its keys in `onShow`, which runs on each new visit that shows it. A modal has its own keys. While it is open, only those keys run. The menu behind keeps its keys, and they run again when the modal closes. The scene's `onShow` runs on that modal only when the modal is showing the scene.
 
 Keys do nothing while a text field, text area, dropdown, or other input is focused. Registering the same key and event again replaces the function. `nil` removes that one binding.
 
@@ -232,13 +232,23 @@ A scene is a canvas of components with `onLoad` and `onUpdate`, like a menu. It 
 
 Scale with the viewer keeps that crop when the viewer gets larger on screen, and the pixels grow with it, so `width` and `height` stay put. With scale with the viewer off, `scale` stays the pixel size and a larger viewer shows more of the scene, so `width` and `height` grow and shrink with the viewer. Past the edges of the scene, the menu shows through.
 
-Two Scene Viewers pointed at the same scene share one copy for that visit. `onLoad` runs once when the menu opens, before the menu's `onLoad`. `onUpdate(dt)` runs once while that menu is on screen and at least one of those viewers is visible. `self` is the scene, so the scene moves `self.hero`. The menu reaches the same hero through the viewer, as `game.currentMenu.camera.hero`. Each viewer keeps its own `viewX`, `viewY`, and `scale`. Setting `scene` to a scene path shows that scene. `nil` restores the scene chosen in the editor.
+Two Scene Viewers pointed at the same scene share one copy for that visit. `onLoad` runs once when the menu opens, before the menu's `onLoad`. `onShow` runs after that, once a viewer of the scene is visible. Composites inside the scene run `onShow` first, from the inside out, and then the scene does. `onUpdate(dt)` runs once while that menu is on screen and at least one of those viewers is visible. `self` is the scene, so the scene moves `self.hero`. The menu reaches the same hero through the viewer, as `game.currentMenu.camera.hero`. Each viewer keeps its own `viewX`, `viewY`, and `scale`. Setting `scene` to a scene path shows that scene. `nil` restores the scene chosen in the editor.
 
-Mark the scene Persistent to keep that copy when the menu changes. `onLoad` runs the first time a viewer shows it, and a later menu does not run it again. Script locals stay, and so do the component changes the script made, such as `self.hero.x`. Back and Forward show that same state. `onUpdate` still runs only while a viewer of that scene is visible, so a menu that does not show it leaves the state sitting there. Restarting the game, or loading a save, starts the scene over. A scene that is not persistent starts over on each menu, and `onLoad` runs again.
+Mark the scene Persistent to keep that copy when the menu changes. `onLoad` runs the first time a viewer shows it, and a later menu does not run it again. `onShow` runs on that later menu, after the saved state is back, so `game.registerKey` belongs in `onShow` and one-time setup belongs in `onLoad`. Script locals stay, and so do the component changes the script made, such as `self.hero.x`. Back and Forward show that same state, and they do not run `onShow` again. Hiding the viewer and showing it on the same menu does not run `onShow` again either. `onUpdate` still runs only while a viewer of that scene is visible, so a menu that does not show it leaves the state sitting there. If every viewer is hidden when the menu opens, `onShow` waits until one is visible. Restarting the game, or loading a save, starts the scene over, so `onLoad` and `onShow` both run again. A scene that is not persistent starts over on each menu, and both run again.
 
-A click inside the viewer lands on the scene component under that pixel. Hiding a viewer hides its window. When every viewer of a scene is hidden, that scene's `onUpdate` does not run. A modal pauses the scene with the menu behind it. An error is written once, as `Scene Name onUpdate: ...`. That `onUpdate` stops until the menu opens again, or, for a persistent scene, until the game restarts. A `registerKey` in the scene is registered on the menu. Those keys stay with that menu visit. A persistent scene does not bring them along to the next menu.
+A click inside the viewer lands on the scene component under that pixel. Hiding a viewer hides its window. When every viewer of a scene is hidden, that scene's `onUpdate` does not run. A modal pauses the scene with the menu behind it. An error is written once, as `Scene Name onUpdate: ...`. That `onUpdate` stops until the menu opens again, or, for a persistent scene, until the game restarts. Keys registered from the scene stay with that menu visit. Once `onShow` has run, those keys keep firing for the rest of the visit, including while the viewer is hidden. They are not brought along to the next menu. The next menu's `onShow` registers them there.
 
 ```lua
+function onLoad()
+  self.hero.x = 40
+end
+
+function onShow()
+  game.registerKey(BTN_RIGHT, "down", function()
+    self.hero.x = self.hero.x + 16
+  end)
+end
+
 function onUpdate(dt)
   local view = game.currentMenu.camera
   view.viewX = self.hero.x - view.width / 2
