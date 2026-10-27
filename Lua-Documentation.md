@@ -22,11 +22,29 @@ local function onLoad()
 end
 ```
 
+## Properties
+
+A component script, or a composite script, can declare properties at the top, before any other code. Each property is one line:
+
+```lua
+---@property targetPage bookPage "Next Page"
+```
+
+`targetPage` is the name the script reads. `bookPage` is the type. `"Next Page"` is the label shown in the properties sidebar. Blank lines and other comments can sit above these lines. A line of code ends the list, so a property line written below a function is ignored.
+
+The type is one of `string`, `text`, `integer`, `float`, `boolean`, `bookPage`, `menu`, `button`, `image`, `script`, `panel`, `collection`, `book`, or `composite`. `string` and `text` are the same, and the value starts as `""`. An `integer` is a whole number and starts at `0`. A fractional value is cut toward zero, so `3.9` becomes `3`. A `float` is a number and starts at `0`. A boolean starts as `false`. An asset type is that asset's path, such as `"characters/Hero"`, or `""` when nothing is chosen. A `bookPage` is a table with `book` and `page` when both are chosen, and `""` otherwise. That table can be passed to `game.loadPage`.
+
+The value is stored on the placed copy. Two copies of one composite can hold different values. Select the composite's slot, in the menu or composite that contains it, to edit the properties declared by the composite's script. Select a piece inside the composite editor to edit the properties declared by that piece's script. A menu script does not declare properties.
+
+A script asset and a local script can both declare properties. The same name uses the line from the local script. The script editor suggests these names, and suggests `book` and `page` after a `bookPage` name. A piece inside a composite is also offered the composite script's property names. The name is ready when the script runs. Each time the script is prepared, the name is set back to the saved value. Assigning `targetPage` while the game is playing does not change the property in the editor. `local targetPage` hides the property. A piece inside a composite can see the composite script's property names, the same way it can see that script's functions.
+
 ## When a script runs
 
 `onLoad` runs when `game.openMenu` opens a menu, including the entry menu when play starts, and when `game.openModal` opens a menu over the current one. The menu is filled from its saved values first, then `onLoad` runs. During `onLoad`, `self` is that menu.
 
-A composite has `onLoad` on its asset, from its script asset and then its local script. The slot placed on a menu does not have a separate `onLoad`. Each copy runs its own `onLoad` after the pieces inside it exist, and before the menu's `onLoad`. The innermost composite runs first, then the composite that contains it. During a composite's `onLoad`, `self` is that copy. `self.bar` is the child whose script id is `bar`. From the menu, that same child is `game.currentMenu.foo.bar` when the slot's script id is `foo`. A composite child keeps going, so `game.currentMenu.foo.bar.baz` is the piece inside `bar`. A child script id wins over a property of the same name. A disabled composite leaves its pieces unclickable.
+A composite has `onLoad` and `onUpdate` on its asset, from its script asset and then its local script. The slot placed on a menu does not have its own copies of those functions. Each copy runs its own `onLoad` after the pieces inside it exist, and before the menu's `onLoad`. The innermost composite runs first, then the composite that contains it. During a composite's `onLoad` and `onUpdate`, `self` is that copy. `self.bar` is the child whose script id is `bar`. From the menu, that same child is `game.currentMenu.foo.bar` when the slot's script id is `foo`. A composite child keeps going, so `game.currentMenu.foo.bar.baz` is the piece inside `bar`. A child script id wins over a property of the same name. A disabled composite leaves its pieces unclickable.
+
+`originX` and `originY` are a point on the composite's own canvas, in its pixels. A placed copy's `x` and `y` are where that point sits on the parent. `0, 0` is the top-left, so existing composites stay where they were. A hidden composite still runs `onUpdate`. `onUpdate(dt)` runs once for each copy while its menu is on screen, after the pieces inside it and before the menu's `onUpdate`. `dt` is the seconds since the previous frame, and a long pause counts as a tenth of a second. A modal pauses those copies with the menu. A composite inside a scene runs while that scene is on screen, before the scene's `onUpdate`. An error is written once, as `Composite Name onUpdate: ...`, and that copy's `onUpdate` stops until the menu opens again.
 
 Back and Forward return a menu as the player left it. They do not run `onLoad`.
 
@@ -59,7 +77,7 @@ Setting a path property to `nil` shows the saved asset again.
 | Name | What it is |
 | --- | --- |
 | `game` | The game. Menus, modals, saved data, collections, and books are reached from here. |
-| `self` | The menu during its `onLoad`. The composite copy during its `onLoad`. The component during `onInteract` and `onChange`. The page viewer inside a page's `visible` and `value` scripts. |
+| `self` | The menu during its `onLoad` and `onUpdate`. The scene during its `onLoad` and `onUpdate`. The composite copy during its `onLoad` and `onUpdate`. The component during `onInteract` and `onChange`. The page viewer inside a page's `visible` and `value` scripts. |
 | `print(...)` | Writes to the game console. |
 
 `print` prints strings. Anything else is printed as `?`. To see a boolean, write it into a label, or test it with `if`.
@@ -188,11 +206,70 @@ A new menu starts with no keys. Opening the same menu again clears them, and `on
 
 Keys do nothing while a text field, text area, dropdown, or other input is focused. Registering the same key and event again replaces the function. `nil` removes that one binding.
 
+`game.keyDown(BTN_A)` is `true` while that key is held down, and `false` otherwise. It is also `false` while a text field or other input is focused. Holding a key does not run `registerKey` again.
+
 ```lua
 function onLoad()
   game.registerKey(BTN_SPACE, "down", function()
     game.currentMenu.play.text = "Go"
   end)
+end
+```
+
+`onUpdate(dt)` runs on every frame while that menu is the one on screen. `dt` is the number of seconds since the previous frame. A long pause counts as a tenth of a second, so one stalled frame cannot throw the menu across the screen. During `onUpdate`, `self` is the menu. Composites on that menu run their own `onUpdate` first. A modal pauses the menu behind it, and only the modal's `onUpdate` runs. Back and Forward keep the same `onUpdate`. They do not run `onLoad`. An error is written once, and that menu's `onUpdate` stops until the menu opens again.
+
+```lua
+function onUpdate(dt)
+  if game.keyDown(BTN_RIGHT) then
+    self.hero.x = self.hero.x + 80 * dt
+  end
+end
+```
+
+## Scenes
+
+A scene is a canvas of components with `onLoad` and `onUpdate`, like a menu. It is shown through a Scene Viewer on a menu. `viewX` and `viewY` are the top-left of that window, in scene pixels. `scale` is a whole number, 1 or more. At scale 2, each scene pixel is a 2 by 2 block. `width` and `height` are how many scene pixels that window shows right now. They follow the scale: a viewer that is 200 by 100 in the editor, at scale 2, reports a width of 100 and a height of 50.
+
+Scale with the viewer keeps that crop when the viewer gets larger on screen, and the pixels grow with it, so `width` and `height` stay put. With scale with the viewer off, `scale` stays the pixel size and a larger viewer shows more of the scene, so `width` and `height` grow and shrink with the viewer. Past the edges of the scene, the menu shows through.
+
+Two Scene Viewers pointed at the same scene share one copy for that visit. `onLoad` runs once when the menu opens, before the menu's `onLoad`. `onUpdate(dt)` runs once while that menu is on screen and at least one of those viewers is visible. `self` is the scene, so the scene moves `self.hero`. The menu reaches the same hero through the viewer, as `game.currentMenu.camera.hero`. Each viewer keeps its own `viewX`, `viewY`, and `scale`. Setting `scene` to a scene path shows that scene. `nil` restores the scene chosen in the editor.
+
+A click inside the viewer lands on the scene component under that pixel. Hiding a viewer hides its window. When every viewer of a scene is hidden, that scene's `onUpdate` does not run. A modal pauses the scene with the menu behind it. An error is written once, as `Scene Name onUpdate: ...`, and that `onUpdate` stops until the menu opens again. A `registerKey` in the scene is registered on the menu.
+
+```lua
+function onUpdate(dt)
+  local view = game.currentMenu.camera
+  view.viewX = self.hero.x - view.width / 2
+  view.viewY = self.hero.y - view.height / 2
+end
+```
+
+## Tiles
+
+A tile shows one cell of a tileset. `tile:setTile("tiles/Dungeon", 0, 0)` chooses that tileset and that cell. `0, 0` is the top-left cell of the image. `tile.tileset`, `tile.tileX`, and `tile.tileY` read the current choice. A merged picture hangs off the chosen cell: that cell sits on the component, and the rest of the merge extends past it. The component's width and height are one cell until it is resized, and resizing stretches the picture.
+
+A tilemap is a grid of cells from one tileset. `local path, column, row = tilemap:getTile(x, y)` reads a cell. `path` is the tileset location, such as `"tiles/Dungeon"`. An empty cell, a cell outside the map, or a map with no tileset returns nil. `tilemap:setTile(x, y, column, row)` paints that cell for this visit. The saved map stays as it was. A cell outside the map, a tile outside the image, or a missing tileset is an error. The painted cell is the one that lands on that map cell. A merged picture hangs off it and can cover the cells around it. Tilemaps are drawn from the top row downward, left to right, so a lower cell paints over a picture hanging down from above.
+
+```lua
+function onUpdate(dt)
+  local path, column, row = self.ground:getTile(2, 1)
+  if path ~= nil then self.ground:setTile(2, 1, column + 1, row) end
+end
+```
+
+## Colliders
+
+A collider is a box the game does not draw. The editor draws its outline. Square fills the component's box. Circle is the ellipse that fills that same box. A negative width or height uses the mirrored box, the same one the picture uses. `tags` is the list of names on it, such as `{"solid", "hurt"}`. `shape` is `"square"` or `"circle"`. `enabled` starts true. `false` skips that collider, and a collider inside a disabled composite is skipped too. Hiding a collider does not skip it.
+
+`collider:collisionWith(tags)` returns the other colliders on the same canvas that overlap this one and have any of those tags. An empty list means nothing overlapped. A collider does not report itself. Each result has `collider`, `x`, and `y`. `x` and `y` are that collider's position in the menu's pixels, or the scene's pixels, whichever canvas they share.
+
+`menu:collisionAt(x, y, tags)` returns the colliders on that menu that contain the point. `scene:collisionAt(x, y, tags)` does the same in scene pixels. A menu does not see colliders inside a scene viewer, and a scene does not see colliders on the menu. Two viewers of one scene share that scene's colliders, so a hit is reported once.
+
+```lua
+function onUpdate(dt)
+  local nextX = self.hero.x + 4
+  self.hero.x = nextX
+  if #self.hero:collisionWith({"solid"}) > 0 then self.hero.x = nextX - 4 end
 end
 ```
 
@@ -206,6 +283,12 @@ Every component has `color`, such as `"#ff8800"`. `"#ffffff"` leaves the compone
 
 ```lua
 self.color = "#66ccff"
+```
+
+Every component has `x` and `y`. They start at the position chosen in the editor, measured in that same pixel grid, and they can be negative or sit outside the canvas. Setting them moves the component for this visit. A piece moves inside its composite. A slot moves on the menu. `nil` puts the component back where the editor placed it. Opening the menu again does the same.
+
+```lua
+self.hero.x = self.hero.x + 4
 ```
 
 Every component has `visible`. It starts `true`. `false` hides that component and ignores clicks on it. A hidden composite hides the pieces inside it. `nil` restores the value chosen in the property editor.
