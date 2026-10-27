@@ -234,7 +234,9 @@ Scale with the viewer keeps that crop when the viewer gets larger on screen, and
 
 Two Scene Viewers pointed at the same scene share one copy for that visit. `onLoad` runs once when the menu opens, before the menu's `onLoad`. `onUpdate(dt)` runs once while that menu is on screen and at least one of those viewers is visible. `self` is the scene, so the scene moves `self.hero`. The menu reaches the same hero through the viewer, as `game.currentMenu.camera.hero`. Each viewer keeps its own `viewX`, `viewY`, and `scale`. Setting `scene` to a scene path shows that scene. `nil` restores the scene chosen in the editor.
 
-A click inside the viewer lands on the scene component under that pixel. Hiding a viewer hides its window. When every viewer of a scene is hidden, that scene's `onUpdate` does not run. A modal pauses the scene with the menu behind it. An error is written once, as `Scene Name onUpdate: ...`, and that `onUpdate` stops until the menu opens again. A `registerKey` in the scene is registered on the menu.
+Mark the scene Persistent to keep that copy when the menu changes. `onLoad` runs the first time a viewer shows it, and a later menu does not run it again. Script locals stay, and so do the component changes the script made, such as `self.hero.x`. Back and Forward show that same state. `onUpdate` still runs only while a viewer of that scene is visible, so a menu that does not show it leaves the state sitting there. Restarting the game, or loading a save, starts the scene over. A scene that is not persistent starts over on each menu, and `onLoad` runs again.
+
+A click inside the viewer lands on the scene component under that pixel. Hiding a viewer hides its window. When every viewer of a scene is hidden, that scene's `onUpdate` does not run. A modal pauses the scene with the menu behind it. An error is written once, as `Scene Name onUpdate: ...`. That `onUpdate` stops until the menu opens again, or, for a persistent scene, until the game restarts. A `registerKey` in the scene is registered on the menu. Those keys stay with that menu visit. A persistent scene does not bring them along to the next menu.
 
 ```lua
 function onUpdate(dt)
@@ -246,14 +248,16 @@ end
 
 ## Tiles
 
-A tile shows one cell of a tileset. `tile:setTile("tiles/Dungeon", 0, 0)` chooses that tileset and that cell. `0, 0` is the top-left cell of the image. `tile.tileset`, `tile.tileX`, and `tile.tileY` read the current choice. A merged picture hangs off the chosen cell: that cell sits on the component, and the rest of the merge extends past it. The component's width and height are one cell until it is resized, and resizing stretches the picture.
+A tile shows one cell of a tileset. In the editor, Choose tile opens the sheet. Click a cell, then use it. `tile:setTile("tiles/Dungeon", 0, 0)` chooses that tileset and that cell. `0, 0` is the top-left cell of the image. `tile.tileset`, `tile.tileX`, and `tile.tileY` read the current choice. A merged picture hangs off the chosen cell: that cell sits on the component, and the rest of the merge extends past it. The component's width and height are one cell until it is resized, and resizing stretches the picture.
 
-A tilemap is a grid of cells from one tileset. `local path, column, row = tilemap:getTile(x, y)` reads a cell. `path` is the tileset location, such as `"tiles/Dungeon"`. An empty cell, a cell outside the map, or a map with no tileset returns nil. `tilemap:setTile(x, y, column, row)` paints that cell for this visit. The saved map stays as it was. A cell outside the map, a tile outside the image, or a missing tileset is an error. The painted cell is the one that lands on that map cell. A merged picture hangs off it and can cover the cells around it. Tilemaps are drawn from the top row downward, left to right, so a lower cell paints over a picture hanging down from above.
+A tilemap is a grid. Each cell remembers its own tileset, so one map can mix ground from one sheet and trees from another. `local path, column, row = tilemap:getTile(x, y)` reads a cell. `path` is that cell's tileset, such as `"tiles/Dungeon"`. An empty cell, or a cell outside the map, returns nil. `tilemap:setTile(x, y, "tiles/Dungeon", column, row)` paints that cell for this visit. The saved map stays as it was. A cell outside the map, a tile outside the image, or a missing tileset is an error.
+
+The map's cell width and cell height are its grid. A tile from any tileset is drawn into one of those cells, so a larger or smaller tileset is scaled to the grid. The chosen cell lands on the map cell. A merged picture hangs off it and can cover the cells around it. Cells are drawn from the top row downward, left to right, so a lower cell paints over a picture hanging down from above. That is how a tree from one tileset layers over grass from another.
 
 ```lua
 function onUpdate(dt)
   local path, column, row = self.ground:getTile(2, 1)
-  if path ~= nil then self.ground:setTile(2, 1, column + 1, row) end
+  if path ~= nil then self.ground:setTile(2, 1, path, column + 1, row) end
 end
 ```
 
@@ -296,6 +300,20 @@ Every component has `visible`. It starts `true`. `false` hides that component an
 ```lua
 self.visible = false
 ```
+
+### Z field
+
+A Z field is a layer in the component list. It has no position of its own. Pieces before it draw behind every component inside it, and pieces after it draw in front of all of them. Two Z fields do not mix.
+
+A component inside the field keeps this canvas's pixels. `z` is its draw order in that field. A higher number draws in front. An equal number keeps the order in the field. The number in the inspector is the start, and a script can change it for this visit. `nil` restores the inspector value.
+
+```lua
+self.hero.z = self.hero.y
+```
+
+Setting `z` on a component that is not directly inside a Z field is an error. The field itself is not a separate object in a script. `game.currentMenu.hero` still finds a component stored in the field, and the same is true on a modal, a scene, and a composite. A collider in the field collides on that canvas. Hiding the field hides its components. Its color tints them. Those components are still reached by name.
+
+A composite or scene viewer in the field is one depth. The pieces inside it stay together and do not mix with the other components in the field. A scene viewer's contents stay on the scene. A Z field cannot contain another Z field.
 
 ### Button
 
@@ -340,7 +358,7 @@ A panel does not take clicks and has no hook of its own.
 | `text` | The label. |
 | `panel` | A panel path. |
 
-The player cannot edit a label.
+The player cannot edit a label. Left, middle, right, top, center, and bottom are chosen in the inspector.
 
 ### Meter
 
