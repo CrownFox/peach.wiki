@@ -124,6 +124,18 @@ self.bar.enabled = false
 
 `self.bar` is available inside the composite's `onLoad`, where `self` is that copy. `game.currentMenu.foo.bar` is the same child from the menu when the slot is `foo`. If `bar` is also a composite, `game.currentMenu.foo.bar.baz` continues. Two copies of one composite keep separate values. A child named `enabled` or `visible` is that child, and the composite's own field is still `self.enabled` or `self.visible` when no child uses that name.
 
+A function written on a menu or a scene belongs to that canvas. The caller uses a colon, and inside the function `self` is that canvas. A child name wins over a function of the same name. `collisionAt` wins over a function named `collisionAt`.
+
+```lua
+function paint()
+  self.play.text = "Ready"
+end
+```
+
+```lua
+game.currentMenu:paint()
+```
+
 A function written on the composite belongs to that copy. The menu calls it through the slot, and inside the function `self` is the copy:
 
 ```lua
@@ -228,9 +240,9 @@ end
 
 ## Scenes
 
-A scene is a canvas of components with `onLoad` and `onUpdate`, like a menu. It is shown through a Scene Viewer on a menu. `viewX` and `viewY` are the top-left of that window, in scene pixels. `scale` is a whole number, 1 or more. At scale 2, each scene pixel is a 2 by 2 block. `width` and `height` are how many scene pixels that window shows right now. They follow the scale: a viewer that is 200 by 100 in the editor, at scale 2, reports a width of 100 and a height of 50.
+A scene is a canvas of components with `onLoad` and `onUpdate`, like a menu. It is shown through a Scene Viewer on a menu. `viewX` and `viewY` are the top-left of that window, in scene pixels. `scale` is a whole number, 1 or more. At scale 2, each scene pixel is a 2 by 2 block. `width` and `height` are the viewer widget, in the menu's pixels, and a script can change them. `viewWidth` and `viewHeight` are how many scene pixels that window shows right now. They follow the scale: a viewer that is 200 by 100 in the editor, at scale 2, reports a viewWidth of 100 and a viewHeight of 50. They cannot be set.
 
-Scale with the viewer keeps that crop when the viewer gets larger on screen, and the pixels grow with it, so `width` and `height` stay put. With scale with the viewer off, `scale` stays the pixel size and a larger viewer shows more of the scene, so `width` and `height` grow and shrink with the viewer. Past the edges of the scene, the menu shows through.
+Scale with the viewer keeps that crop when the viewer gets larger on screen, and the pixels grow with it, so `viewWidth` and `viewHeight` stay put. With scale with the viewer off, `scale` stays the pixel size and a larger viewer shows more of the scene, so `viewWidth` and `viewHeight` grow and shrink with the viewer. Past the edges of the scene, the menu shows through.
 
 Two Scene Viewers pointed at the same scene share one copy for that visit. `onLoad` runs once when the menu opens, before the menu's `onLoad`. `onShow` runs after that, once a viewer of the scene is visible. Composites inside the scene run `onShow` first, from the inside out, and then the scene does. `onUpdate(dt)` runs once while that menu is on screen and at least one of those viewers is visible. `self` is the scene, so the scene moves `self.hero`. The menu reaches the same hero through the viewer, as `game.currentMenu.camera.hero`. Each viewer keeps its own `viewX`, `viewY`, and `scale`. Setting `scene` to a scene path shows that scene. `nil` restores the scene chosen in the editor.
 
@@ -251,8 +263,8 @@ end
 
 function onUpdate(dt)
   local view = game.currentMenu.camera
-  view.viewX = self.hero.x - view.width / 2
-  view.viewY = self.hero.y - view.height / 2
+  view.viewX = self.hero.x - view.viewWidth / 2
+  view.viewY = self.hero.y - view.viewHeight / 2
 end
 ```
 
@@ -277,7 +289,7 @@ A collider is a box the game does not draw. The editor draws its outline. Square
 
 `collider:collisionWith(tags)` returns the other colliders on the same canvas that overlap this one and have any of those tags. An empty list means nothing overlapped. A collider does not report itself. Each result has `collider`, `x`, and `y`. `x` and `y` are that collider's position in the menu's pixels, or the scene's pixels, whichever canvas they share.
 
-`menu:collisionAt(x, y, tags)` returns the colliders on that menu that contain the point. `scene:collisionAt(x, y, tags)` does the same in scene pixels. A menu does not see colliders inside a scene viewer, and a scene does not see colliders on the menu. Two viewers of one scene share that scene's colliders, so a hit is reported once.
+`menu:collisionAt(x, y, tags)` returns the colliders on that menu that contain the point. `scene:collisionAt(x, y, tags)` does the same in scene pixels. `composite:collisionAt(x, y, tags)` does the same in that composite's pixels. A menu does not see colliders inside a scene viewer, and a scene does not see colliders on the menu. Two viewers of one scene share that scene's colliders, so a hit is reported once.
 
 ```lua
 function onUpdate(dt)
@@ -299,7 +311,11 @@ Every component has `color`, such as `"#ff8800"`. `"#ffffff"` leaves the compone
 self.color = "#66ccff"
 ```
 
-Every component has `x` and `y`. They start at the position chosen in the editor, measured in that same pixel grid, and they can be negative or sit outside the canvas. Setting them moves the component for this visit. A piece moves inside its composite. A slot moves on the menu. `nil` puts the component back where the editor placed it. Opening the menu again does the same.
+Every component has `type` and `name`. `type` is `"button"`, `"image"`, and so on. `name` is the name from the editor. Neither can be set.
+
+Every component has `x`, `y`, `width`, and `height`. They start at the rectangle chosen in the editor, measured in that same pixel grid, and they can be negative or sit outside the canvas. Setting them moves or resizes the component for this visit. A negative width flips it left to right, and a negative height flips it top to bottom. A piece moves inside its composite. A slot moves on the menu. `nil` puts that value back where the editor placed it. Opening the menu again does the same. A Z field has no box, so those four cannot be set on it.
+
+Every component has `enabled`. It starts `true`. `false` means the player cannot click or edit it. A composite or a Z field also skips the pieces inside it. `nil` restores the saved value.
 
 ```lua
 self.hero.x = self.hero.x + 4
@@ -309,6 +325,29 @@ Every component has `visible`. It starts `true`. `false` hides that component an
 
 ```lua
 self.visible = false
+```
+
+## Pointer
+
+`game.getMousePosition()` returns the pointer as a table with `x` and `y`, in the pixels of the menu on top. A modal uses that modal's pixels. The same call on a canvas uses that canvas's pixels:
+
+```lua
+local point = game.getMousePosition()
+local here = self:getMousePosition()
+```
+
+`self:getMousePosition()` works on a menu, a scene, and a composite. On a menu it matches `game.getMousePosition()` while that menu is the one on top. On a composite it is that copy's own pixels, so it lines up with a piece's `x` and `y`. On a scene it is scene pixels, through the Scene viewer the pointer is over. When the pointer is over none of that scene's viewers, it uses the viewer on top. It is nil when the pointer is outside the game, or when that scene has no viewer.
+
+A piece's `x` and `y` are already in its canvas. Adding those to the slot's `x` and `y`, then subtracting the composite's origin, matches the menu only when the slot is the same size as the composite canvas. A larger or smaller slot scales the canvas to fit, and a slot with a different shape leaves a margin around that canvas. `getMousePosition` includes the scale, the margin, the origin, and a flip.
+
+`onMouseDown` runs when the pointer presses a component or a canvas. `onMouseUp` runs when it is released over one. `onMouseEnter` and `onMouseLeave` run when the pointer crosses that edge. The component on top receives the event, then the canvas it sits in, from the inside out, and then the menu. A hidden component is skipped. A disabled component is skipped, and a disabled composite or Z field skips what is inside it. A collider is not a pointer target. A Z field has no box, so the pieces inside it receive the event. While a modal is open, the menu behind does not receive these events.
+
+```lua
+function onMouseDown()
+  local point = self:getMousePosition()
+  self.hero.x = point.x
+  self.hero.y = point.y
+end
 ```
 
 ### Z field
