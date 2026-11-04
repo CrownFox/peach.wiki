@@ -40,9 +40,19 @@ A script asset and a local script can both declare properties. The same name use
 
 ## When a script runs
 
-`onLoad` runs when `game.openMenu` opens a menu, including the entry menu when play starts, and when `game.openModal` opens a menu over the current one. The menu is filled from its saved values first, then `onLoad` runs. During `onLoad`, `self` is that menu.
+`onLoad` runs when `game.openMenu` opens a menu, including the entry menu when play starts, and when `game.openModal` opens a menu over the current one. The menu is filled from its saved values first, then `onLoad` runs. During `onLoad`, `self` is that menu. `parent` is nil.
 
-A composite has `onLoad`, `onShow`, and `onUpdate` on its asset, from its script asset and then its local script. The slot placed on a menu does not have its own copies of those functions. Each copy runs its own `onLoad` after the pieces inside it exist, and before the menu's `onLoad`. `onShow` runs after that `onLoad`, still before the menu's `onLoad`. The innermost composite runs first, then the composite that contains it. A hidden copy on a menu still runs both. A composite inside a scene runs `onShow` when that scene is shown, including on a later menu when the scene is persistent and its `onLoad` does not run again. Back and Forward do not run them again. During a composite's `onLoad`, `onShow`, and `onUpdate`, `self` is that copy. `self.bar` is the child whose script id is `bar`. From the menu, that same child is `game.currentMenu.foo.bar` when the slot's script id is `foo`. A composite child keeps going, so `game.currentMenu.foo.bar.baz` is the piece inside `bar`. A child script id wins over a property of the same name. A disabled composite leaves its pieces unclickable.
+Every component has `onLoad`. A button, a label, a collider, a Z field, and the rest can change themselves when the visit opens. `self` is that component. `parent` is the menu, scene, or composite copy it sits in. A piece in a Z field has the canvas, not the field. `parent.parent` continues outward. A menu script and a scene script have no parent. `parent` and `self` are available for the whole script, including `onInteract` and the other events. `parent` and `new` cannot be a script id or a property name.
+
+The pieces inside a canvas run `onLoad` first, then that canvas. A button inside a composite runs, then the composite, then the menu. A component on a scene runs before the scene. A persistent scene runs those `onLoad` functions once. Back and Forward do not run them again. A component added with `new` runs `onLoad` before the call returns.
+
+```lua
+function onLoad()
+  self.enabled = parent.unlocked
+end
+```
+
+A composite has `onLoad`, `onShow`, and `onUpdate` on its asset, from its script asset and then its local script. The slot placed on a menu does not have its own copies of those functions. Each copy runs its own `onLoad` after the pieces inside it have run theirs, and before the menu's `onLoad`. `onShow` runs after that `onLoad`, still before the menu's `onLoad`. The innermost composite runs first, then the composite that contains it. A hidden copy on a menu still runs both. A composite inside a scene runs `onShow` when that scene is shown, including on a later menu when the scene is persistent and its `onLoad` does not run again. Back and Forward do not run them again. During a composite's `onLoad`, `onShow`, and `onUpdate`, `self` is that copy. `self.bar` is the child whose script id is `bar`. From the menu, that same child is `game.currentMenu.foo.bar` when the slot's script id is `foo`. A composite child keeps going, so `game.currentMenu.foo.bar.baz` is the piece inside `bar`. A child script id wins over a property of the same name. A disabled composite leaves its pieces unclickable.
 
 `originX` and `originY` are a point on the composite's own canvas, in its pixels. A placed copy's `x` and `y` are where that point sits on the parent. `0, 0` is the top-left, so existing composites stay where they were. A hidden composite still runs `onUpdate`. `onUpdate(dt)` runs once for each copy while its menu is on screen, after the pieces inside it and before the menu's `onUpdate`. `dt` is the seconds since the previous frame, and a long pause counts as a tenth of a second. A modal pauses those copies with the menu. A composite inside a scene runs while that scene is on screen, before the scene's `onUpdate`. An error is written once, as `Composite Name onUpdate: ...`, and that copy's `onUpdate` stops until the menu opens again.
 
@@ -113,7 +123,19 @@ game.exportCustomSaves()
 game.currentMenu.play.text = "Move Forward"
 ```
 
-The script id is the name you typed for that component. It has to be a Lua name. Two components on the same menu, or on the same composite, cannot share one.
+The script id is the name you typed for that component. It has to be a Lua name. Two components on the same menu, or on the same composite, cannot share one. `new` is reserved.
+
+A script can add a component to a menu, a modal, a scene, or one composite copy for this visit. `new` is a table of constructors, so the canvas's own list stays short:
+
+```lua
+local player = game.currentMenu.new.composite("Composites/Player", "player")
+player.x = 50
+player.y = 50
+```
+
+`composite`, `image`, `button`, `panel`, and `scene` take an asset path. `scene` adds a scene viewer. `label` and `text` take the text. `collider` takes `"square"` or `"circle"`. The script id is optional. Leave it out and the name comes from the asset, with `player2` when `player` is taken. The component starts at `0, 0`, on top of that canvas, at the asset's own size. A composite runs its pieces' `onLoad`, then its own `onLoad` and `onShow`, before the call returns, innermost first. Any other component runs `onLoad` before the call returns. Its `onUpdate` starts on the next frame. A scene that is not showing yet waits to run `onShow`.
+
+The same `new` table is on a scene, on a composite copy, and on a Z field that has a script id. A scene viewer adds to the shared scene, so every viewer of that scene shows the new piece. Adding through the field puts the component inside that field. It starts at `z` 0 and sorts with the pieces already there. The canvas still finds it by its script id. `player:remove()` takes off a component a script added. The saved menu, scene, and composite stay as they were. Restart drops what a menu added. A persistent scene keeps those pieces in the save.
 
 A composite is reached by the script id of its slot. Its children are fields of that slot:
 
@@ -150,6 +172,21 @@ game.currentMenu.foo.paint()
 
 A script on a piece inside the composite can call `paint()` as a global. A child script id wins over a function of the same name.
 
+A function written on a button, a label, or any other component belongs to that component. The caller uses a dot. Inside the function, `self` is the component and `parent` is the canvas it sits on. `local function` stays private. A field such as `text` or `click` wins over a function of the same name. A function on the menu does not appear on the component.
+
+```lua
+local function hidden()
+end
+
+function greet(name)
+  self.text = name
+end
+```
+
+```lua
+self.mark.greet("Hi")
+```
+
 `game.state` starts as an empty table. A script can create tables there and keep them for the rest of the session:
 
 ```lua
@@ -157,9 +194,9 @@ game.state.gamedata = game.state.gamedata or {}
 game.state.gamedata.gold = 12
 ```
 
-`game.saveSlot(index, image)` stores the play session in that slot. The index starts at 1. There is no fixed number of slots. The save includes `game.state`, the current menu, and the menus behind it on Back. It leaves out menus still waiting on Forward, and it leaves out any open modal. After a load, Forward does nothing. The image is optional. It is an image asset path, such as `"characters/Hero"`, and it is the slot's icon.
+`game.saveSlot(index, image)` stores the play session in that slot. The index starts at 1. There is no fixed number of slots. The save includes `game.state`, the current menu, and the menus behind it on Back. It also includes every persistent scene that has already been shown: the component changes and the script values, including locals those functions close over. It leaves out menus still waiting on Forward, and it leaves out any open modal. After a load, Forward does nothing. The image is optional. It is an image asset path, such as `"characters/Hero"`, and it is the slot's icon.
 
-`game.loadSlot(index)` brings that session back and closes any modal. The current menu runs `onLoad` again, so it can register its keys. Menus further back keep the component changes from the save, and their `onLoad` does not run, so their keys are not registered again. An empty slot is an error and the game stays as it is.
+`game.loadSlot(index)` brings that session back and closes any modal. The current menu runs `onLoad` again, so it can register its keys. Menus further back keep the component changes from the save, and their `onLoad` does not run, so their keys are not registered again. A persistent scene comes back with the values it had, and its `onLoad` does not run again. `onShow` runs when a viewer shows that scene after the load. A scene that is not persistent starts over with the menu that shows it. An empty slot is an error and the game stays as it is.
 
 `game.slotInfo(index)` returns a table with `image` and `time`, or `nil` when the slot is empty. `image` is the path passed to `saveSlot`, or `nil` when none was stored. `time` is the moment the slot was saved, as text such as `"2026-10-25T08:00:00.000Z"`.
 
@@ -246,7 +283,7 @@ Scale with the viewer keeps that crop when the viewer gets larger on screen, and
 
 Two Scene Viewers pointed at the same scene share one copy for that visit. `onLoad` runs once when the menu opens, before the menu's `onLoad`. `onShow` runs after that, once a viewer of the scene is visible. Composites inside the scene run `onShow` first, from the inside out, and then the scene does. `onUpdate(dt)` runs once while that menu is on screen and at least one of those viewers is visible. `self` is the scene, so the scene moves `self.hero`. The menu reaches the same hero through the viewer, as `game.currentMenu.camera.hero`. Each viewer keeps its own `viewX`, `viewY`, and `scale`. Setting `scene` to a scene path shows that scene. `nil` restores the scene chosen in the editor.
 
-Mark the scene Persistent to keep that copy when the menu changes. `onLoad` runs the first time a viewer shows it, and a later menu does not run it again. `onShow` runs on that later menu, after the saved state is back, so `game.registerKey` belongs in `onShow` and one-time setup belongs in `onLoad`. Script locals stay, and so do the component changes the script made, such as `self.hero.x`. Back and Forward show that same state, and they do not run `onShow` again. Hiding the viewer and showing it on the same menu does not run `onShow` again either. `onUpdate` still runs only while a viewer of that scene is visible, so a menu that does not show it leaves the state sitting there. If every viewer is hidden when the menu opens, `onShow` waits until one is visible. Restarting the game, or loading a save, starts the scene over, so `onLoad` and `onShow` both run again. A scene that is not persistent starts over on each menu, and both run again.
+Mark the scene Persistent to keep that copy when the menu changes. `onLoad` runs the first time a viewer shows it, and a later menu does not run it again. `onShow` runs on that later menu, after the saved state is back, so `game.registerKey` belongs in `onShow` and one-time setup belongs in `onLoad`. Script locals stay, and so do the component changes the script made, such as `self.hero.x`. Back and Forward show that same state, and they do not run `onShow` again. Hiding the viewer and showing it on the same menu does not run `onShow` again either. `onUpdate` still runs only while a viewer of that scene is visible, so a menu that does not show it leaves the state sitting there. If every viewer is hidden when the menu opens, `onShow` waits until one is visible. `game.saveSlot` stores that copy, and `game.loadSlot` puts it back. `onLoad` does not run again. `onShow` runs when a viewer shows the scene after the load. The same rules as `game.state` apply to those script values: a function is left out, and a component reference is left out. If the scene's script or its components changed in the editor after the save, that scene starts over instead. Restarting the game starts the scene over, so `onLoad` and `onShow` both run again. A scene that is not persistent starts over on each menu, and both run again. It is not stored with the save.
 
 A click inside the viewer lands on the scene component under that pixel. Hiding a viewer hides its window. When every viewer of a scene is hidden, that scene's `onUpdate` does not run. A modal pauses the scene with the menu behind it. An error is written once, as `Scene Name onUpdate: ...`. That `onUpdate` stops until the menu opens again, or, for a persistent scene, until the game restarts. Keys registered from the scene stay with that menu visit. Once `onShow` has run, those keys keep firing for the rest of the visit, including while the viewer is hidden. They are not brought along to the next menu. The next menu's `onShow` registers them there.
 
@@ -305,7 +342,7 @@ Fields are set with a dot. Calls use a colon. A script can set text, numbers, `t
 
 `self:click()` on a button or image runs that component's `onInteract`.
 
-Every component has `color`, such as `"#ff8800"`. `"#ffffff"` leaves the component unchanged. Any other color tints everything that component draws, including its text, image, and panel. A composite's color tints the pieces inside it. A piece can set its own color as well, and the two colors combine.
+Every component has `color`, such as `"#ff8800"`. `"#ffffff"` leaves the component unchanged. Any other color tints what that component draws. On a button, that tint colors the button image, and the words stay at the button's text color. A label, a panel, and the other components tint their text along with the rest of the drawing. A composite's color tints the pieces inside it. A piece can set its own color as well, and the two colors combine. A button inside a composite still draws its words in the button's text color.
 
 ```lua
 self.color = "#66ccff"
@@ -360,7 +397,14 @@ A component inside the field keeps this canvas's pixels. `z` is its draw order i
 self.hero.z = self.hero.y
 ```
 
-Setting `z` on a component that is not directly inside a Z field is an error. The field itself is not a separate object in a script. `game.currentMenu.hero` still finds a component stored in the field, and the same is true on a modal, a scene, and a composite. A collider in the field collides on that canvas. Hiding the field hides its components. Its color tints them. Those components are still reached by name.
+Setting `z` on a component that is not directly inside a Z field is an error. Give the field a script id to reach it.
+
+```lua
+local mark = self.layer.new.label("Hi", "mark")
+mark.z = mark.y
+```
+
+`game.currentMenu.hero` still finds a component stored in the field, and the same is true on a modal, a scene, and a composite. A collider in the field collides on that canvas. Hiding the field hides its components. Its color tints them. Those components are still reached by name.
 
 A composite or scene viewer in the field is one depth. The pieces inside it stay together and do not mix with the other components in the field. A scene viewer's contents stay on the scene. A Z field cannot contain another Z field.
 
@@ -485,7 +529,7 @@ The id is the identity of that option, not the label. An id that is not in the l
 | `viewer:get("Field")` | The page data for the loaded page. An asset field is that asset's path. A Book+Page field has `book` and `page`. |
 | `viewer:getInput("key")` | The text in a field or dropdown on the page. |
 | `progressive` | `true` streams the page in. `false` shows it all at once. |
-| `scrollable` | `true` lets the page scroll. `false` hides whatever does not fit. It starts on. |
+| `scrollable` | `true` lets the page scroll. `false` hides whatever does not fit. It starts on. A page opens at the top. |
 | `rate` | Characters per second while the page is streaming. |
 | `finished` | `true` when the page has finished streaming. It cannot be set. |
 | `viewer:start()` | Turns streaming on and begins again from the first character. |
@@ -495,7 +539,7 @@ The id is the identity of that option, not the label. An id that is not in the l
 
 `onChange` runs when the player edits a text field or dropdown on the page. It does not run for `loadPage`.
 
-A page viewer can stream its text. Progressive text is off until the viewer turns it on. While it is on, showing a page starts from the first character and reveals the rest at `rate` characters per second. An image, text field, or dropdown appears when the stream reaches it. `finished` is `true` once every character is visible, and also when progressive text is off. `start()` begins again from the first character. `stop()` pauses. `resume()` continues from the pause. `finish()` shows whatever is left. A click does not skip ahead. The menu editor shows the whole page. The game view and an exported game stream it.
+A page viewer can stream its text. Progressive text is off until the viewer turns it on. While it is on, showing a page starts from the first character and reveals the rest at `rate` characters per second. An image, text field, or dropdown appears when the stream reaches it. An image's height is set on the page, in lines of the page text, and its width follows the picture. It is not a script value. `finished` is `true` once every character is visible, and also when progressive text is off. `start()` begins again from the first character. `stop()` pauses. `resume()` continues from the pause. `finish()` shows whatever is left. A click does not skip ahead. The menu editor shows the whole page. The game view and an exported game stream it.
 
 ```lua
 function onLoad()
@@ -524,10 +568,10 @@ local choice = game.currentMenu.reader:getInput("choice")
 
 `get` with no page says `No page is loaded.` An unknown field says `No field "..."`. An unknown input says `No input "..."`.
 
-A page can have its own script. Showing the page runs `onLoad(parent)`. `parent` is the page viewer, so the script can read the page and leave functions on the viewer for the menu to call later:
+A page can have its own script. Showing the page runs `onLoad`. `parent` is the page viewer for the whole script, so the script can read the page and leave functions on the viewer for the menu to call later. A script that still writes `function onLoad(parent)` receives that same viewer.
 
 ```lua
-function onLoad(parent)
+function onLoad()
   function parent:submit()
     game.state.choice = parent:getInput("choice")
   end
@@ -547,7 +591,7 @@ A page may call `parent:loadPage` on itself or on another page. The new page's `
 
 An empty page script does nothing. A script that does not define `onLoad` is logged. `local function onLoad` does not count. The menu preview does not run page scripts.
 
-A text field starts as `""`. A dropdown starts as its first option, or `""` when it has none. The dropdown's value is the option text, which is different from a menu dropdown's option id.
+A text field starts as `""`. A dropdown starts as its first option, or `""` when it has none. The dropdown's value is the option text, which is different from a menu dropdown's option id. The look of those fields is set in Style, on the page viewer, and on the field. It is not a script value.
 
 ## Collections
 
@@ -647,6 +691,18 @@ end
 ```
 
 Both run when the page is shown, and again when the player edits an input on that page. A script error is written to the console. On an error, the condition hides and the evaluate is empty. The menu preview shows the inserts and does not run these scripts.
+
+A mixin is a reusable insert. The script lives on the mixin asset, and each place it is used stores the text typed into its inputs. `value` returns the text that replaces the insert. `self` is the page viewer. An input is a line at the top of the script, before any other code:
+
+```lua
+---@input speaker
+---@input title
+function value()
+  return speaker .. " said, \"" .. title .. "\""
+end
+```
+
+Inside `value`, that name is the typed text, or `""` when the field is empty. Inline mixins join the paragraph, and each newline in the result becomes a space. A paragraph mixin is its own line and keeps its newlines and the alignment of the paragraph it was inserted into. It runs when the page is shown, and again when the player edits an input on that page. A script error leaves that spot empty and is written to the console. The page editor and the menu preview show the mixin and do not run it.
 
 ## The console
 
