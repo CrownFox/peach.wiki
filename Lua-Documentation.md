@@ -8,6 +8,8 @@ A script error is written to the game console. The game keeps running.
 
 A menu or a component can point at a script asset, and it can also keep its own script. The asset runs first. The menu or component script runs second, so a function with the same name replaces the one from the asset. Either one can be used on its own.
 
+Check Global on a script to run it when play starts, before the entry menu. Its functions are available to every script. `local function` stays in that file. Properties lists the global scripts under Load order. Drag them to choose the order. A later script replaces a function of the same name. A menu, scene, composite, or component that defines the same name uses its own while that script runs. The global function stays in place for the other scripts. A page script or a mixin still calls the global function. An `onLoad` in a global script does not run as every object's `onLoad`.
+
 Hooks have to be global functions. This runs:
 
 ```lua
@@ -42,7 +44,7 @@ A script asset and a local script can both declare properties. The same name use
 
 `onLoad` runs when `game.openMenu` opens a menu, including the entry menu when play starts, and when `game.openModal` opens a menu over the current one. The menu is filled from its saved values first, then `onLoad` runs. During `onLoad`, `self` is that menu. `parent` is nil.
 
-Every component has `onLoad`. A button, a label, a collider, a Z field, and the rest can change themselves when the visit opens. `self` is that component. `parent` is the menu, scene, or composite copy it sits in. A piece in a Z field has the canvas, not the field. `parent.parent` continues outward. A menu script and a scene script have no parent. `parent` and `self` are available for the whole script, including `onInteract` and the other events. `parent` and `new` cannot be a script id or a property name.
+Every component has `onLoad`. A button, a label, a collider, a Z field, and the rest can change themselves when the visit opens. `self` is that component. `parent` is the menu, scene, composite copy, or frame it sits in. A piece in a Z field has the canvas, not the field. `parent.parent` continues outward. A menu script and a scene script have no parent. `parent` and `self` are available for the whole script, including `onInteract` and the other events. `parent` and `new` cannot be a script id or a property name.
 
 The pieces inside a canvas run `onLoad` first, then that canvas. A button inside a composite runs, then the composite, then the menu. A component on a scene runs before the scene. A persistent scene runs those `onLoad` functions once. Back and Forward do not run them again. A component added with `new` runs `onLoad` before the call returns.
 
@@ -135,7 +137,7 @@ player.y = 50
 
 `composite`, `image`, `button`, `panel`, and `scene` take an asset path. `scene` adds a scene viewer. `label` and `text` take the text. `collider` takes `"square"` or `"circle"`. The script id is optional. Leave it out and the name comes from the asset, with `player2` when `player` is taken. The component starts at `0, 0`, on top of that canvas, at the asset's own size. A composite runs its pieces' `onLoad`, then its own `onLoad` and `onShow`, before the call returns, innermost first. Any other component runs `onLoad` before the call returns. Its `onUpdate` starts on the next frame. A scene that is not showing yet waits to run `onShow`.
 
-The same `new` table is on a scene, on a composite copy, and on a Z field that has a script id. A scene viewer adds to the shared scene, so every viewer of that scene shows the new piece. Adding through the field puts the component inside that field. It starts at `z` 0 and sorts with the pieces already there. The canvas still finds it by its script id. `player:remove()` takes off a component a script added. The saved menu, scene, and composite stay as they were. Restart drops what a menu added. A persistent scene keeps those pieces in the save.
+The same `new` table is on a scene, on a composite copy, on a Z field that has a script id, and on a frame. A frame's `new` adds the component inside that frame. The canvas `new` does not add a frame. A scene viewer adds to the shared scene, so every viewer of that scene shows the new piece. Adding through the field puts the component inside that field. It starts at `z` 0 and sorts with the pieces already there. The canvas still finds it by its script id. `player:remove()` takes off a component a script added. The saved menu, scene, and composite stay as they were. Restart drops what a menu added. A persistent scene keeps those pieces in the save.
 
 A composite is reached by the script id of its slot. Its children are fields of that slot:
 
@@ -187,6 +189,8 @@ end
 self.mark.greet("Hi")
 ```
 
+A name assigned without `local` belongs to that object. Another script can read it and change it. `skillSelected = "Wait"` on a menu is `game.currentMenu.skillSelected`. `note = "wait"` on a button is `game.currentMenu.play.note`. A composite's name is on that copy, such as `game.currentMenu.badge.picked`. A scene's name is on the scene. A piece there reaches it through `parent`, such as `parent.picked = "Guard"`. A frame keeps a name the same way. A `local` stays in the script that wrote it. A child name, such as `play`, and a built-in field, such as `text`, stay as they are.
+
 `game.state` starts as an empty table. A script can create tables there and keep them for the rest of the session:
 
 ```lua
@@ -198,7 +202,7 @@ game.state.gamedata.gold = 12
 
 `game.loadSlot(index)` brings that session back and closes any modal. The current menu runs `onLoad` again, so it can register its keys. Menus further back keep the component changes from the save, and their `onLoad` does not run, so their keys are not registered again. A persistent scene comes back with the values it had, and its `onLoad` does not run again. `onShow` runs when a viewer shows that scene after the load. A scene that is not persistent starts over with the menu that shows it. An empty slot is an error and the game stays as it is.
 
-`game.slotInfo(index)` returns a table with `image` and `time`, or `nil` when the slot is empty. `image` is the path passed to `saveSlot`, or `nil` when none was stored. `time` is the moment the slot was saved, as text such as `"2026-10-25T08:00:00.000Z"`.
+`game.slotInfo(index)` returns a table with `image` and `time`, or `nil` when the slot is empty. `image` is the path passed to `saveSlot`, or `nil` when none was stored. `time` is the moment the slot was saved, in the computer's local time, as text such as `"2026-10-25T08:00:00"`. The hour follows the timezone of the computer reading the slot.
 
 ```lua
 function onInteract()
@@ -350,7 +354,7 @@ self.color = "#66ccff"
 
 Every component has `type` and `name`. `type` is `"button"`, `"image"`, and so on. `name` is the name from the editor. Neither can be set.
 
-Every component has `x`, `y`, `width`, and `height`. They start at the rectangle chosen in the editor, measured in that same pixel grid, and they can be negative or sit outside the canvas. Setting them moves or resizes the component for this visit. A negative width flips it left to right, and a negative height flips it top to bottom. A piece moves inside its composite. A slot moves on the menu. `nil` puts that value back where the editor placed it. Opening the menu again does the same. A Z field has no box, so those four cannot be set on it.
+Every component has `x`, `y`, `width`, and `height`. They start at the rectangle chosen in the editor, measured in that same pixel grid, and they can be negative or sit outside the canvas. Setting them moves or resizes the component for this visit. A negative width flips it left to right, and a negative height flips it top to bottom. A piece moves inside its composite. A slot moves on the menu. `nil` puts that value back where the editor placed it. Opening the menu again does the same. A Z field has no box, so those four cannot be set on it. A frame places its children. Reading `x` and `y` returns that place. Writing them is an error: `A frame places this component.` The cross size of a vertical or horizontal frame is stretched unless cross alignment says otherwise, and writing the stretched size is the same error. A fixed grid cell stretches both sizes. A content grid keeps both.
 
 Every component has `enabled`. It starts `true`. `false` means the player cannot click or edit it. A composite or a Z field also skips the pieces inside it. `nil` restores the saved value.
 
@@ -407,6 +411,46 @@ mark.z = mark.y
 `game.currentMenu.hero` still finds a component stored in the field, and the same is true on a modal, a scene, and a composite. A collider in the field collides on that canvas. Hiding the field hides its components. Its color tints them. Those components are still reached by name.
 
 A composite or scene viewer in the field is one depth. The pieces inside it stay together and do not mix with the other components in the field. A scene viewer's contents stay on the scene. A Z field cannot contain another Z field.
+
+### Text block
+
+A text block shows text. A newline in the text starts a new line. There is no call that appends. Set `text`.
+
+| Field | Value |
+| --- | --- |
+| `text` | The words. |
+| `panel` | A panel path. |
+| `scrollable` | `true` scrolls. `false` clips. It starts on. |
+| `scrollTo` | `"start"` or `"end"`. The block opens on that edge. A later change keeps a reader who is still on it, and leaves a reader who has moved away. |
+
+The words start at the top left. Font, size, and color match a label.
+
+### Frame
+
+A vertical frame, a horizontal frame, and a grid frame store children and have a box. A child's script id is reached through the frame: `self.frame.mark`. `parent` inside the child is the frame. `frame.new.label("Hi", "mark")` adds a child for the visit. The children run `onLoad` first, then the frame. Nested frames are allowed. A frame cannot hold a Z field.
+
+The frame places its children. Reading `x` and `y` returns that place, in the frame's pixels. Writing `x` or `y` fails. A vertical frame keeps each child's height and stretches the width unless `alignCross` is not `"stretch"`. A horizontal frame keeps the width and stretches the height the same way. Writing the stretched size fails.
+
+| Field | Value |
+| --- | --- |
+| `scrollable` | `true` scrolls when the contents are larger than the frame. `false` clips. It starts on. A frame opens at the start. |
+| `gap` | Space between children, in pixels. |
+| `padding` | Space inside the frame, in pixels. |
+| `alignMain` | `"start"`, `"center"`, `"end"`, or `"space-between"` along the scrolling direction. |
+| `alignCross` | `"start"`, `"center"`, `"end"`, or `"stretch"` across it. |
+| `count` | Columns on a vertical frame, or rows on a horizontal frame. |
+| `panel` | A panel path. When one is set, it draws the frame. |
+| `frameStyle` | CSS for the frame when no panel is set. `&:hover`, `&:focus`, and `&:disabled` are the nested blocks. |
+
+A vertical frame scrolls on height. A horizontal frame scrolls on width. Along the main direction a child keeps its own size. The cross direction stretches into the frame unless `alignCross` says otherwise. When the contents fit, `alignMain` offsets the stack. When they overflow, the frame scrolls from the start.
+
+### Grid frame
+
+Each child has a row and a column. Row 1, column 1 is the first cell. `flow` is `"row"` or `"column"`. It only chooses the earliest empty cell for a new child and for a child that was displaced. Changing `flow` does not move children who already have a cell. Removing a child leaves a hole.
+
+`mark:setPosition(row, column)` moves that child. A number below 1 is an error. Calling it on a component that is not inside a grid is an error. The same cell changes nothing. An empty destination leaves the old cell empty. An occupied destination moves that occupant to the earliest empty cell, counting the mover's old cell, and does not push anyone else.
+
+`sizing` is `"content"` or `"fixed"`. Content makes a column as wide as its widest child and a row as tall as its tallest, and the child keeps its size. An empty column or row in that span uses the widest or tallest so the cells stay aligned. Fixed uses `cellWidth` and `cellHeight` and stretches each child to the cell. The grid scrolls on both axes.
 
 ### Button
 
@@ -529,7 +573,8 @@ The id is the identity of that option, not the label. An id that is not in the l
 | `viewer:get("Field")` | The page data for the loaded page. An asset field is that asset's path. A Book+Page field has `book` and `page`. |
 | `viewer:getInput("key")` | The text in a field or dropdown on the page. |
 | `progressive` | `true` streams the page in. `false` shows it all at once. |
-| `scrollable` | `true` lets the page scroll. `false` hides whatever does not fit. It starts on. A page opens at the top. |
+| `scrollable` | `true` lets the page scroll. `false` hides whatever does not fit. It starts on. |
+| `scrollTo` | `"start"` or `"end"`. A page opens on that edge. A later change keeps a reader who is still on it, and leaves a reader who has moved away. It starts as `"start"`. |
 | `rate` | Characters per second while the page is streaming. |
 | `finished` | `true` when the page has finished streaming. It cannot be set. |
 | `viewer:start()` | Turns streaming on and begins again from the first character. |
