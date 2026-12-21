@@ -8,7 +8,7 @@ A script error is written to the game console. The game keeps running.
 
 A menu or a component can point at a script asset, and it can also keep its own script. The asset runs first. The menu or component script runs second, so a function with the same name replaces the one from the asset. Either one can be used on its own.
 
-Check Global on a script to run it when play starts, before the entry menu. Its functions are available to every script. `local function` stays in that file. Properties lists the global scripts under Load order. Drag them to choose the order. A later script replaces a function of the same name. A menu, scene, composite, or component that defines the same name uses its own while that script runs. The global function stays in place for the other scripts. A page script or a mixin still calls the global function. An `onLoad` in a global script does not run as every object's `onLoad`.
+Check Global on a script to run it when play starts, before the entry menu. In the editor, that is when Start or Restart begins the session. Its functions are available to every script. `local function` stays in that file. Properties lists the global scripts under Load order. Drag them to choose the order. A later script replaces a function of the same name. A menu, scene, composite, or component that defines the same name uses its own while that script runs. The global function stays in place for the other scripts. A page script or a mixin still calls the global function. An `onLoad` in a global script does not run as every object's `onLoad`.
 
 Hooks have to be global functions. This runs:
 
@@ -34,7 +34,7 @@ A component script, or a composite script, can declare properties at the top, be
 
 `targetPage` is the name the script reads. `bookPage` is the type. `"Next Page"` is the label shown in the properties sidebar. Blank lines and other comments can sit above these lines. A line of code ends the list, so a property line written below a function is ignored.
 
-The type is one of `string`, `text`, `integer`, `float`, `boolean`, `bookPage`, `menu`, `button`, `image`, `script`, `panel`, `collection`, `book`, or `composite`. `string` and `text` are the same, and the value starts as `""`. An `integer` is a whole number and starts at `0`. A fractional value is cut toward zero, so `3.9` becomes `3`. A `float` is a number and starts at `0`. A boolean starts as `false`. An asset type is that asset's path, such as `"characters/Hero"`, or `""` when nothing is chosen. A `bookPage` is a table with `book` and `page` when both are chosen, and `""` otherwise. That table can be passed to `game.loadPage`.
+The type is one of `string`, `text`, `integer`, `float`, `boolean`, `bookPage`, `menu`, `button`, `image`, `script`, `panel`, `collection`, `book`, or `composite`. `string` and `text` are the same, and the value starts as `""`. An `integer` is a whole number and starts at `0`. A fractional value is cut toward zero, so `3.9` becomes `3`. A `float` is a number and starts at `0`. A boolean starts as `false`. An asset type is that asset's path, such as `"characters/Hero"`, or `""` when nothing is chosen. A `bookPage` is a table with `book` and `page` when both are chosen, and `""` otherwise. That table can be passed to `viewer:load`.
 
 The value is stored on the placed copy. Two copies of one composite can hold different values. Select the composite's slot, in the menu or composite that contains it, to edit the properties declared by the composite's script. Select a piece inside the composite editor to edit the properties declared by that piece's script. A menu script does not declare properties.
 
@@ -66,7 +66,7 @@ Back and Forward return a menu as the player left it. They do not run `onLoad` o
 
 A change made by a script lasts for that visit to the menu. Leaving with `game.openMenu` and coming back starts a fresh visit. Back and Forward restore the visit, including those changes. An edit in the inspector writes the saved value and clears the visit's change for that one property.
 
-`game.state` is the place for values that should last across menus. It stays for the whole play session. Restart, beside Back and Forward, starts a new session from the entry menu. That session has an empty `game.state`, and the entry menu's `onLoad` runs again.
+`game.state` is the place for values that should last across menus. It stays for the whole play session. In the editor, Start begins that session from the entry menu, and Stop ends it. Restart starts a new session from the entry menu. That session has an empty `game.state`, and the entry menu's `onLoad` runs again. An exported game starts when it opens.
 
 ## Paths
 
@@ -80,7 +80,7 @@ A path is text, counted from the project folder. It does not include the file su
 
 `ui/Badge.composite.json` is `"ui/Badge"`.
 
-The same kind of path is used for images, buttons, panels, and books. A path that does not match an asset of the right kind is an error, and the current value stays as it was.
+The same kind of path is used for images, buttons, panels, books, and audio. A path that does not match an asset of the right kind is an error, and the current value stays as it was.
 
 Setting a path property to `nil` shows the saved asset again.
 
@@ -88,7 +88,7 @@ Setting a path property to `nil` shows the saved asset again.
 
 | Name | What it is |
 | --- | --- |
-| `game` | The game. Menus, modals, saved data, collections, and books are reached from here. |
+| `game` | The game. Menus, modals, saved data, and collections are reached from here. |
 | `self` | The menu during its `onLoad` and `onUpdate`. The scene during its `onLoad`, `onShow`, and `onUpdate`. The composite copy during its `onLoad`, `onShow`, and `onUpdate`. The component during `onInteract` and `onChange`. The page viewer inside a page's `visible` and `value` scripts. |
 | `print(...)` | Writes to the game console. |
 
@@ -104,8 +104,6 @@ game.openMenu("rooms/Town")
 game.openModal("rooms/Confirm")
 game.closeModal(game.currentModal)
 game.loadCollection("Collections/Items")
-game.loadBook("Books/Journal")
-game.loadPage(game.currentMenu.reader, story)
 game.registerKey(BTN_SPACE, "down", onJump)
 game.saveSlot(1, "characters/Hero")
 game.loadSlot(1)
@@ -117,6 +115,12 @@ game.importSaves()
 game.exportSaves()
 game.importCustomSaves()
 game.exportCustomSaves()
+game.audio("theme")
+game.playSound("ui/Click")
+game.volume
+game.stopAudio()
+game.pauseAudio()
+game.resumeAudio()
 ```
 
 `game.currentMenu` is the menu in back. A modal does not replace it. A component with a script id is a field of the menu:
@@ -268,6 +272,29 @@ function onLoad()
   end)
 end
 ```
+
+## Audio
+
+There is one audio asset. A script plays it in two ways.
+
+`game.audio(name)` returns a reusable player. The same name always returns that player. `sound` is an audio path, or `nil` to clear it. `loop` is true or false. `volume` is 0 to 1. `time` is the position in seconds. `duration` is the length in seconds. `playing` is true while it is playing. `paused` is true while it is paused. `:play()` starts from the beginning. `:pause()` holds the position. `:resume()` continues. `:stop()` stops and returns to the start. `:fade(volume, seconds)` moves the volume over that time. A fade to 0 stops the player when it arrives. Changing `sound` while the player is going starts the new file. Music keeps going when the menu changes, until a script stops it. A global script can create a player and set its sound when play starts, before the entry menu.
+
+```lua
+local theme = game.audio("theme")
+theme.sound = "music/Theme"
+theme.loop = true
+theme.volume = 0.8
+theme:play()
+theme:fade(0, 1.5)
+```
+
+`game.playSound(path)` plays that audio once. `game.playSound(path, volume)` sets the volume for that play. A one-shot cannot loop, and it goes away when it finishes.
+
+`game.volume` is the game volume, from 0 to 1. `game.stopAudio()` stops every player and one-shot. Stop, Restart, and loading a save also stop audio, and a load then puts back the reusable players from that slot. One-shots are not saved.
+
+`game.pauseAudio()` pauses the reusable players and one-shots that are playing at that moment. A player that was already paused stays paused. A second `pauseAudio` while that hold is on does nothing. `game.resumeAudio()` continues only the plays that `pauseAudio` held. `resumeAudio` with no matching pause does nothing. A play that ends during the hold is dropped. A fade keeps its place. `stopAudio`, Restart, and loading a save clear the hold. A play started during the hold starts immediately, so a pause menu can still click. `resumeAudio` leaves those new plays as they are. In the editor, Pause and leaving the Game tab use that same hold, and Resume continues only the plays that were going. A track a script had already paused stays paused.
+
+The first click or key in the game unlocks audio in the browser.
 
 `onUpdate(dt)` runs on every frame while that menu is the one on screen. `dt` is the number of seconds since the previous frame. A long pause counts as a tenth of a second, so one stalled frame cannot throw the menu across the screen. During `onUpdate`, `self` is the menu. Composites on that menu run their own `onUpdate` first. A modal pauses the menu behind it, and only the modal's `onUpdate` runs. Back and Forward keep the same `onUpdate`. They do not run `onLoad`. An error is written once, and that menu's `onUpdate` stops until the menu opens again.
 
@@ -569,7 +596,8 @@ The id is the identity of that option, not the label. An id that is not in the l
 | `book` | A book path. Setting it clears the page's inputs. |
 | `page` | A chapter and page, written `"Chapter/Page"`. Setting it clears the inputs. |
 | `panel` | A panel path. |
-| `viewer:loadPage(book, "Chapter/Page")` | Shows that page. A missing page is an error and the viewer stays on the page it already had. |
+| `viewer:load(bookPage)` | Shows that book and page. A missing page is an error and the viewer stays on the page it already had. |
+| `viewer:load(book, "Chapter/Page")` | Shows that page from a book path. |
 | `viewer:get("Field")` | The page data for the loaded page. An asset field is that asset's path. A Book+Page field has `book` and `page`. |
 | `viewer:getInput("key")` | The text in a field or dropdown on the page. |
 | `progressive` | `true` streams the page in. `false` shows it all at once. |
@@ -582,7 +610,7 @@ The id is the identity of that option, not the label. An id that is not in the l
 | `viewer:resume()` | Continues after `stop()`. A finished page stays finished. |
 | `viewer:finish()` | Shows the rest of the page immediately. |
 
-`onChange` runs when the player edits a text field or dropdown on the page. It does not run for `loadPage`.
+`onChange` runs when the player edits a text field or dropdown on the page. It does not run for `load`.
 
 A page viewer can stream its text. Progressive text is off until the viewer turns it on. While it is on, showing a page starts from the first character and reveals the rest at `rate` characters per second. An image, text field, or dropdown appears when the stream reaches it. An image's height is set on the page, in lines of the page text, and its width follows the picture. It is not a script value. `finished` is `true` once every character is visible, and also when progressive text is off. `start()` begins again from the first character. `stop()` pauses. `resume()` continues from the pause. `finish()` shows whatever is left. A click does not skip ahead. The menu editor shows the whole page. The game view and an exported game stream it.
 
@@ -603,11 +631,10 @@ function onInteract()
 end
 ```
 
-`loadPage` takes a book that came from `game.loadBook`, and a path with one slash. The chapter name and the page name have to match exactly. After `loadPage`, `book` is that book's path and `page` is the path you passed. The inputs go back to their defaults.
+`load` takes a book and page, or a book path and a path with one slash. The chapter name and the page name have to match exactly. After `load`, `book` is that book's path and `page` is the path you passed. The inputs go back to their defaults.
 
 ```lua
-local journal = game.loadBook("Books/Journal")
-game.currentMenu.reader:loadPage(journal, "Chapter 1/Page 1")
+game.currentMenu.reader:load("Books/Journal", "Chapter 1/Page 1")
 local choice = game.currentMenu.reader:getInput("choice")
 ```
 
@@ -624,15 +651,15 @@ end
 ```
 
 ```lua
-game.currentMenu.reader:loadPage(journal, "Chapter 1/Page 1")
+game.currentMenu.reader:load("Books/Journal", "Chapter 1/Page 1")
 game.currentMenu.reader:submit()
 ```
 
-`book`, `page`, `panel`, `loadPage`, `get`, and `getInput` stay the viewer's own fields. `page` is still the `"Chapter/Page"` path. Any other name can hold a function. Setting a new name to anything except a function is an error.
+`book`, `page`, `panel`, `load`, `get`, and `getInput` stay the viewer's own fields. `page` is still the `"Chapter/Page"` path. Any other name can hold a function. Setting a new name to anything except a function is an error.
 
-Showing a page clears the functions the previous page left on that viewer, then runs the new page's `onLoad`. That happens when the menu is prepared, before the menu's own `onLoad`, for the page already on the viewer. It also happens at the end of `loadPage`, when a script sets `book` or `page`, and when the player goes Back or Forward. Back and Forward do not run the menu's `onLoad` again.
+Showing a page clears the functions the previous page left on that viewer, then runs the new page's `onLoad`. That happens when the menu is prepared, before the menu's own `onLoad`, for the page already on the viewer. It also happens at the end of `load`, when a script sets `book` or `page`, and when the player goes Back or Forward. Back and Forward do not run the menu's `onLoad` again.
 
-A page may call `parent:loadPage` on itself or on another page. The new page's `onLoad` finishes before the first one continues, so a redirect belongs at the end of `onLoad`. An error in `onLoad` is logged as `Page Name onLoad` and the page stays loaded. An error inside a function the page attached reaches the menu script that called it.
+A page may call `parent:load` on itself or on another page. The new page's `onLoad` finishes before the first one continues, so a redirect belongs at the end of `onLoad`. An error in `onLoad` is logged as `Page Name onLoad` and the page stays loaded. An error inside a function the page attached reaches the menu script that called it.
 
 An empty page script does nothing. A script that does not define `onLoad` is logged. `local function onLoad` does not count. The menu preview does not run page scripts.
 
@@ -689,35 +716,32 @@ local first = rares[1]
 
 ## Books
 
-`game.loadBook(path)` reads the book and returns a snapshot for this play session. The next load, including a play reset, sees the saved file. A book cannot be changed from a script. `journal.type` is `"book"` and `journal.path` is the path passed to `loadBook`. A page from `openPage` has `type` `"page"` and `path` such as `"Chapter 1/Page 1"`. Those fields are read-only. Player progress belongs in `game.state` or in a collection.
+A book stays as authored. A script shows a page on a page viewer and reads the loaded page. Player progress belongs in `game.state` or in a collection.
 
 ```lua
-local journal = game.loadBook("Books/Journal")
-local page = journal:openPage("Chapter 1/Page 1")
-if page:get("Rare") == false then
+game.currentMenu.reader:load("Books/Journal", "Chapter 1/Page 1")
+if game.currentMenu.reader:get("Rare") == false then
   game.currentMenu.play.text = "A common page"
 end
 ```
 
-`openPage` returns the page so a script can read its page data. It does not show the page. Showing it is `loadPage` on a page viewer, or `game.loadPage(viewer, bookPage)` when the page data already holds both.
-
-`game.loadPage(viewer, bookPage)` loads that book and shows that page on a page viewer. `viewer` is the page viewer, such as `game.currentMenu.reader`. `bookPage` comes from a Book+Page field. A missing book or page is an error and the viewer stays on the page it already had. The page's inputs go back to their defaults, and the page's `onLoad` runs.
+`viewer:load(bookPage)` shows that book and page. `bookPage` comes from a Book+Page field. `viewer:load(book, "Chapter/Page")` shows that page from a book path. `viewer` is the page viewer, such as `game.currentMenu.reader`. A missing book or page is an error and the viewer stays on the page it already had. The page's inputs go back to their defaults, and the page's `onLoad` runs.
 
 The path is `"Chapter name/Page name"`, with one slash. Names match exactly, including capitals. A missing page says `No page at "..."`.
 
-`page:get("Field")` returns that field's text, true/false, asset path, or book and page. A page that does not set the field returns its default. A text default starts as `""` and a true/false default starts as `false`. A menu, button, image, script, panel, collection, book, or composite field is the path of the chosen asset, such as `"characters/Hero"`. Nothing chosen is `""`. A Book+Page field is a value with `book` and `page` when both are chosen. Otherwise it is `""`. An unknown field says `No field "..."`.
+`viewer:get("Field")` returns that field's text, true/false, asset path, or book and page. A page that does not set the field returns its default. A text default starts as `""` and a true/false default starts as `false`. A menu, button, image, script, panel, collection, book, or composite field is the path of the chosen asset, such as `"characters/Hero"`. Nothing chosen is `""`. A Book+Page field is a value with `book` and `page` when both are chosen. Otherwise it is `""`. An unknown field says `No field "..."`.
 
 ```lua
-self.image = page:get("characterImage")
-local story = page:get("Story")
-game.loadPage(game.currentMenu.reader, story)
+self.image = game.currentMenu.reader:get("characterImage")
+local story = game.currentMenu.reader:get("Story")
+game.currentMenu.reader:load(story)
 ```
 
 Page data is authored. A script reads it. It does not write it.
 
 ## Scripts inside a page
 
-A condition and an evaluate each have their own script. They see `game`, and `self` is the page viewer, so they can call `self:get`, `self:getInput`, and `self:loadPage`.
+A condition and an evaluate each have their own script. They see `game`, and `self` is the page viewer, so they can call `self:get`, `self:getInput`, and `self:load`.
 
 A condition uses `visible`. The block is shown only when `visible` returns `true`. Anything else hides it, including `false` and a missing function.
 
