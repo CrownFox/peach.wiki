@@ -34,7 +34,7 @@ A component script, or a composite script, can declare properties at the top, be
 
 `targetPage` is the name the script reads. `bookPage` is the type. `"Next Page"` is the label shown in the properties sidebar. Blank lines and other comments can sit above these lines. A line of code ends the list, so a property line written below a function is ignored.
 
-The type is one of `string`, `text`, `integer`, `float`, `boolean`, `bookPage`, `menu`, `button`, `image`, `script`, `panel`, `collection`, `book`, or `composite`. `string` and `text` are the same, and the value starts as `""`. An `integer` is a whole number and starts at `0`. A fractional value is cut toward zero, so `3.9` becomes `3`. A `float` is a number and starts at `0`. A boolean starts as `false`. An asset type is that asset's path, such as `"characters/Hero"`, or `""` when nothing is chosen. A `bookPage` is a table with `book` and `page` when both are chosen, and `""` otherwise. That table can be passed to `viewer:load`.
+The type is one of `string`, `text`, `integer`, `float`, `boolean`, `bookPage`, `menu`, `button`, `image`, `audio`, `script`, `panel`, `collection`, `book`, `composite`, `scene`, `tileset`, or `sprite`. `string` and `text` are the same, and the value starts as `""`. An `integer` is a whole number and starts at `0`. A fractional value is cut toward zero, so `3.9` becomes `3`. A `float` is a number and starts at `0`. A boolean starts as `false`. An asset type is that asset's path, such as `"characters/Hero"`, or `""` when nothing is chosen. A `bookPage` is a table with `book` and `page` when both are chosen, and `""` otherwise. That table can be passed to `viewer:load`.
 
 The value is stored on the placed copy. Two copies of one composite can hold different values. Select the composite's slot, in the menu or composite that contains it, to edit the properties declared by the composite's script. Select a piece inside the composite editor to edit the properties declared by that piece's script. A menu script does not declare properties.
 
@@ -60,9 +60,11 @@ A composite has `onLoad`, `onShow`, and `onUpdate` on its asset, from its script
 
 Back and Forward return a menu as the player left it. They do not run `onLoad` or `onShow`.
 
-`onInteract` runs when the player clicks a button or an image, if that component defines the function. During `onInteract`, `self` is the component that was clicked. A button with `enabled` set to `false` does not run it. A hidden component does not run it. A component with no `onInteract` does nothing.
+`onInteract` runs when the player clicks a button, an image, or a sprite, if that component defines the function. During `onInteract`, `self` is the component that was clicked. A button or sprite with `enabled` set to `false` does not run it. A hidden component does not run it. A component with no `onInteract` does nothing.
 
 `onChange` runs when the player edits an input: a text field, text area, toggle, toggle group, slider, dropdown, or a text field or dropdown on a page. It does not run when a script sets the value. During `onChange`, `self` is the component the player edited.
+
+A sprite also has `onFrame`, `onFrameEvent`, `onLoop`, and `onFinish`, which follow its animation as it plays. During them, `self` is that sprite. See [Playback events](#playback-events).
 
 A change made by a script lasts for that visit to the menu. Leaving with `game.openMenu` and coming back starts a fresh visit. Back and Forward restore the visit, including those changes. An edit in the inspector writes the saved value and clears the visit's change for that one property.
 
@@ -80,7 +82,9 @@ A path is text, counted from the project folder. It does not include the file su
 
 `ui/Badge.composite.json` is `"ui/Badge"`.
 
-The same kind of path is used for images, buttons, panels, books, and audio. A path that does not match an asset of the right kind is an error, and the current value stays as it was.
+`Sprites/Walker.sprite.json` is `"Sprites/Walker"`.
+
+The same kind of path is used for images, buttons, panels, books, audio, and sprites. A path that does not match an asset of the right kind is an error, and the current value stays as it was.
 
 Setting a path property to `nil` shows the saved asset again.
 
@@ -89,7 +93,7 @@ Setting a path property to `nil` shows the saved asset again.
 | Name | What it is |
 | --- | --- |
 | `game` | The game. Menus, modals, saved data, and collections are reached from here. |
-| `self` | The menu during its `onLoad` and `onUpdate`. The scene during its `onLoad`, `onShow`, and `onUpdate`. The composite copy during its `onLoad`, `onShow`, and `onUpdate`. The component during `onInteract` and `onChange`. The page viewer inside a page's `visible` and `value` scripts. |
+| `self` | The menu during its `onLoad` and `onUpdate`. The scene during its `onLoad`, `onShow`, and `onUpdate`. The composite copy during its `onLoad`, `onShow`, and `onUpdate`. The component during `onInteract` and `onChange`. The sprite during its playback events. The page viewer inside a page's `visible` and `value` scripts. |
 | `print(...)` | Writes to the game console. |
 
 `print` prints strings. Anything else is printed as `?`. To see a boolean, write it into a label, or test it with `if`.
@@ -139,7 +143,7 @@ player.x = 50
 player.y = 50
 ```
 
-`composite`, `image`, `button`, `panel`, and `scene` take an asset path. `scene` adds a scene viewer. `label` and `text` take the text. `collider` takes `"square"` or `"circle"`. The script id is optional. Leave it out and the name comes from the asset, with `player2` when `player` is taken. The component starts at `0, 0`, on top of that canvas, at the asset's own size. A composite runs its pieces' `onLoad`, then its own `onLoad` and `onShow`, before the call returns, innermost first. Any other component runs `onLoad` before the call returns. Its `onUpdate` starts on the next frame. A scene that is not showing yet waits to run `onShow`.
+`composite`, `image`, `button`, `panel`, `scene`, and `sprite` take an asset path. `scene` adds a scene viewer. `label` and `text` take the text. `collider` takes `"square"` or `"circle"`. The script id is optional. Leave it out and the name comes from the asset, with `player2` when `player` is taken. The component starts at `0, 0`, on top of that canvas, at the asset's own size. A composite runs its pieces' `onLoad`, then its own `onLoad` and `onShow`, before the call returns, innermost first. Any other component runs `onLoad` before the call returns. Its `onUpdate` starts on the next frame. A scene that is not showing yet waits to run `onShow`.
 
 The same `new` table is on a scene, on a composite copy, on a Z field that has a script id, and on a frame. A frame's `new` adds the component inside that frame. The canvas `new` does not add a frame. A scene viewer adds to the shared scene, so every viewer of that scene shows the new piece. Adding through the field puts the component inside that field. It starts at `z` 0 and sorts with the pieces already there. The canvas still finds it by its script id. `player:remove()` takes off a component a script added. The saved menu, scene, and composite stay as they were. Restart drops what a menu added. A persistent scene keeps those pieces in the save.
 
@@ -351,6 +355,115 @@ function onUpdate(dt)
 end
 ```
 
+## Sprites
+
+A sprite is a set of named animations. Each animation has its own frames, canvas size, origin, speed, and loop setting. A sprite component on a menu, a scene, a composite, or a frame plays one of them. Components that share a sprite each keep their own animation and frame. The editor chooses the sprite, the starting animation, Play on open, and the two flips. With Play on open off, the first frame holds until a script plays it.
+
+`x` and `y` are where the animation's origin sits. `width` and `height` size the starting animation, and the other animations draw at that same scale, so reading them returns the same size whichever animation is showing. Switching animations keeps the origin still. A negative `width` or `height` mirrors the picture around the origin. Pixels stay sharp when scaled. The whole canvas of the current animation takes clicks and the pointer, including its transparent pixels. Inside a frame, the starting animation fills the sprite's slot, and `x` and `y` read the top left of that slot.
+
+| Field or call | What it does |
+| --- | --- |
+| `sprite` | A sprite path, such as `"Sprites/Walker"`. A different sprite starts its default animation from frame 1 and plays. `width` and `height` then size that default animation. |
+| `animation` | The name of the current animation. A different name starts from frame 1 and plays. The current name leaves playback as it is, so `onUpdate` can set it on every frame. An unknown name is an error, and the current animation carries on. |
+| `frame` | The position in the animation. 1 is the first frame. It takes a whole number up to the number of frames. Setting it leaves a playing sprite playing and a held sprite held. |
+| `playing` | `true` while frames are advancing. It cannot be set. |
+| `finished` | `true` after an animation with loop off reaches its end. The final frame holds. It cannot be set. |
+| `flipX`, `flipY` | `true` mirrors the picture around the origin. |
+| `enabled` | `false` ignores clicks. The animation keeps playing. |
+| `onInteract` | Runs when the player clicks the sprite. |
+| `onFrame`, `onFrameEvent`, `onLoop`, `onFinish` | Run as the animation plays. See [Playback events](#playback-events). |
+| `sprite:start()` | Plays the current animation from frame 1. |
+| `sprite:stop()` | Holds the current frame. |
+| `sprite:resume()` | Continues from the held frame. A finished animation stays finished. |
+| `sprite:click()` | Runs `onInteract`. |
+
+A sprite also has the fields every component has, such as `x`, `visible`, and `color`.
+
+A finished animation plays again with `start()`. Setting `animation` to the name it already has leaves it finished. Setting `frame` on a finished animation clears `finished` and holds that frame until `resume()`.
+
+`nil` restores the editor's choice for `sprite`, `animation`, `flipX`, or `flipY`. A restored `sprite` or `animation` starts from its first frame and plays. `sprite` and `animation` read `nil` when no sprite is chosen. `frame` reads `nil` when there is no frame to show.
+
+```lua
+function onUpdate(dt)
+  local hero = self.hero
+  if game.keyDown(BTN_RIGHT) then
+    hero.animation = "walk"
+    hero.flipX = false
+    hero.x = hero.x + 60 * dt
+  else
+    hero.animation = "idle"
+  end
+end
+```
+
+`new.sprite` adds a sprite for this visit. It takes the canvas size of the sprite's default animation, puts its origin at `0, 0`, and plays.
+
+```lua
+local walker = game.currentMenu.new.sprite("Sprites/Walker", "walker")
+walker.x = 100
+walker.y = 200
+walker.animation = "walk"
+```
+
+A script property can ask for a sprite. Its value is the sprite's path, or `""` when nothing is chosen.
+
+```lua
+---@property look sprite "Look"
+
+function onLoad()
+  if look ~= "" then
+    self.sprite = look
+  end
+end
+```
+
+Sprites advance on the game tick, and their playback events run then, before `onUpdate`. Pause and leaving the Game tab hold them. Restart starts them over. A modal holds the sprites on the menu behind it. Back and Forward return the frame you left. A persistent scene keeps each sprite's animation and frame across menus. A hidden sprite keeps advancing. A scene with every viewer hidden holds its sprites.
+
+`game.saveSlot` stores each sprite's animation, frame, playing state, and flip, along with a sprite a script chose. `game.loadSlot` runs `onLoad` on the current menu again, so a `start()` there begins the animation over. A sprite added with `new` on a menu is left out of the save, like other added components. A persistent scene keeps the sprites added to it.
+
+### Playback events
+
+A sprite's script can define functions that follow its animation.
+
+| Function | When it runs |
+| --- | --- |
+| `onFrame(frame, animation)` | For each frame playback reaches. `frame` counts from 1. It also reports the first frame shown when an animation starts playing: when the menu opens with Play on open, after `start()`, after a new `animation` or `sprite`, and when a held sprite plays for the first time. |
+| `onFrameEvent(event)` | When playback reaches a frame that has an event, right after `onFrame` for that frame. `event` is the name given to the frame in the sprite editor. |
+| `onLoop(animation)` | When a looping animation wraps to the start, before `onFrame` for frame 1. |
+| `onFinish(animation)` | When an animation with loop off ends, after the last frame has had its time. |
+
+```lua
+function onFrameEvent(event)
+  if event == "step" then
+    game.playSound("sounds/Step")
+  end
+end
+
+function onFinish(animation)
+  if animation == "attack" then
+    self.animation = "idle"
+  end
+end
+```
+
+A slow tick that passes several frames reports each one in order, and one tick counts at most half a second. Inside a handler, `self.frame` is the reported frame. Setting `frame` from a script moves there silently, and reporting continues with the next frame playback reaches.
+
+`self:stop()` in a handler holds the sprite on the reported frame, and that frame's `onFrameEvent` still runs. `start()`, a new `animation` or `sprite`, or a new `frame` ends the remaining events of that pass. So does opening a menu or a modal, or closing one.
+
+Events come from sprites whose frames are advancing, including hidden and disabled sprites. Stopped, paused, and finished sprites stay silent, as do sprites behind a modal and a scene with every viewer hidden.
+
+A handler that raises an error is written to the console once, and that handler stays off for that sprite until the menu opens again. The sprite's other handlers keep running.
+
+Another script can assign these functions, which is how a sprite added with `new.sprite` gets them. Here `Sprites/Puff` has loop off in its default animation, so the sprite removes itself after playing once:
+
+```lua
+local puff = game.currentMenu.new.sprite("Sprites/Puff", "puff")
+
+function puff.onFinish(animation)
+  puff:remove()
+end
+```
+
 ## Colliders
 
 A collider is a box the game does not draw. The editor draws its outline. Square fills the component's box. Circle is the ellipse that fills that same box. A negative width or height uses the mirrored box, the same one the picture uses. `tags` is the list of names on it, such as `{"solid", "hurt"}`. `shape` is `"square"` or `"circle"`. `enabled` starts true. `false` skips that collider, and a collider inside a disabled composite is skipped too. Hiding a collider does not skip it.
@@ -371,7 +484,7 @@ end
 
 Fields are set with a dot. Calls use a colon. A script can set text, numbers, `true`, `false`, `nil`, and lists of text. Setting a field the component does not have is an error, and the value stays as it was.
 
-`self:click()` on a button or image runs that component's `onInteract`.
+`self:click()` on a button, image, or sprite runs that component's `onInteract`.
 
 Every component has `color`, such as `"#ff8800"`. `"#ffffff"` leaves the component unchanged. Any other color tints what that component draws. On a button, that tint colors the button image, and the words stay at the button's text color. A label, a panel, and the other components tint their text along with the rest of the drawing. A composite's color tints the pieces inside it. A piece can set its own color as well, and the two colors combine. A button inside a composite still draws its words in the button's text color.
 
@@ -729,7 +842,7 @@ end
 
 The path is `"Chapter name/Page name"`, with one slash. Names match exactly, including capitals. A missing page says `No page at "..."`.
 
-`viewer:get("Field")` returns that field's text, true/false, asset path, or book and page. A page that does not set the field returns its default. A text default starts as `""` and a true/false default starts as `false`. A menu, button, image, script, panel, collection, book, or composite field is the path of the chosen asset, such as `"characters/Hero"`. Nothing chosen is `""`. A Book+Page field is a value with `book` and `page` when both are chosen. Otherwise it is `""`. An unknown field says `No field "..."`.
+`viewer:get("Field")` returns that field's text, true/false, asset path, or book and page. A page that does not set the field returns its default. A text default starts as `""` and a true/false default starts as `false`. A menu, button, image, audio, script, panel, collection, book, composite, scene, tileset, or sprite field is the path of the chosen asset, such as `"characters/Hero"`. Nothing chosen is `""`. A Book+Page field is a value with `book` and `page` when both are chosen. Otherwise it is `""`. An unknown field says `No field "..."`.
 
 ```lua
 self.image = game.currentMenu.reader:get("characterImage")
